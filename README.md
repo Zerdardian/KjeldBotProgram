@@ -23,6 +23,15 @@ cd KjeldBotProgram
 npm install
 ```
 
+## Running
+
+```bash
+npm start      # run the dashboard on http://localhost:3000
+npm run dev    # same, but restarts on file changes and refreshes the browser
+```
+
+The current version is shown at the bottom of the dashboard. It comes from `version` in `package.json`.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

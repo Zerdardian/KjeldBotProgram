@@ -4,7 +4,8 @@
   "description": "A Twitch bot controlled through a web dashboard (Node.js + Express.js)",
   "main": "src/index.js",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js --dev"
   },
   "keywords": [
     "twitch",
@@ -16,5 +17,8 @@
   "license": "MIT",
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
   }
 }
