@@ -2,13 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>KjeldBot dashboard</title>
+    <title>{{title}} - KjeldBot</title>
   </head>
   <body>
-    <h1>KjeldBot dashboard</h1>
-    {{{account}}}
-    {{{botPanel}}}
+    <nav>{{{nav}}}</nav>
+    <main>
+      {{{content}}}
+    </main>
     <footer>KjeldBot v{{version}}</footer>
+    {{{scripts}}}
     {{{liveReload}}}
   </body>
 </html>

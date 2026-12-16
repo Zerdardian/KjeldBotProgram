@@ -6,6 +6,10 @@
 //   POST   /api/bot/channel  logged in: add the bot to your own channel
 //   DELETE /api/bot/channel  logged in: remove the bot from your own channel
 //   POST   /api/bot/say      logged in: send { "message": "..." } as the bot in your channel
+//   GET    /api/commands          logged in: the custom commands of your channel
+//   POST   /api/commands          logged in: add { "name": "discord", "response": "..." }
+//   PUT    /api/commands/:name    logged in: change { "response": "..." } and/or { "enabled": false }
+//   DELETE /api/commands/:name    logged in: remove a command
 //   POST   /api/bot/start    admins: turn the bot on
 //   POST   /api/bot/stop     admins: turn the bot off (in every channel)
 //
@@ -19,6 +23,7 @@ const express = require('express');
 const { version } = require('../package.json');
 const bot = require('./bot/bot');
 const { isAdmin } = require('./access');
+const commands = require('./bot/commandStore');
 
 const router = express.Router();
 
@@ -84,6 +89,35 @@ router.post('/bot/say', requireLogin, async (req, res) => {
   await bot.say(req.session.user.id, message);
   res.json({ sent: true });
 });
+
+// ---------- Custom commands (always of your own channel) ----------
+
+router.get('/commands', requireLogin, (req, res) => {
+  res.json({ commands: commands.listCommands(req.session.user.id) });
+});
+
+router.post('/commands', requireLogin, (req, res) => {
+  const { name, response } = req.body || {};
+  const command = commands.addCommand(req.session.user.id, name, response, req.session.user.login);
+  res.status(201).json({ command });
+});
+
+router.put('/commands/:name', requireLogin, (req, res) => {
+  const channelId = req.session.user.id;
+  const { response, enabled } = req.body || {};
+  let command;
+  if (response !== undefined) command = commands.editCommand(channelId, req.params.name, response);
+  if (enabled !== undefined) command = commands.setEnabled(channelId, req.params.name, Boolean(enabled));
+  if (!command) return res.status(400).json({ error: 'Send "response" and/or "enabled".' });
+  res.json({ command });
+});
+
+router.delete('/commands/:name', requireLogin, (req, res) => {
+  commands.removeCommand(req.session.user.id, req.params.name);
+  res.json({ removed: true });
+});
+
+// ---------- Admin ----------
 
 router.post('/bot/start', requireAdmin, async (req, res) => {
   await bot.start();

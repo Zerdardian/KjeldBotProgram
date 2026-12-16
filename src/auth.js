@@ -14,13 +14,14 @@ const { exchangeCode, getOwnUser, revokeToken } = require('./twitch');
 const { loadToken, saveToken, clearToken } = require('./bot/tokenStore');
 const bot = require('./bot/bot');
 const { isAllowed, isAdmin, warnIfNobodyCanLogIn } = require('./access');
+const { getKey } = require('./secrets');
 
 const TWITCH_AUTHORIZE_URL = 'https://id.twitch.tv/oauth2/authorize';
 
 // Permissions the bot account needs: read chat and send chat messages.
 const BOT_SCOPES = ['user:read:chat', 'user:write:chat'];
 
-const backLink = '<a href="/">Back to the dashboard</a>';
+const { sendError } = require('./layout');
 
 function setupAuth(app, port) {
   // Must match the "OAuth Redirect URL" of your app on dev.twitch.tv exactly.
@@ -31,6 +32,15 @@ function setupAuth(app, port) {
   }
 
   warnIfNobodyCanLogIn();
+
+  // The bot account's tokens are encrypted with TOKEN_ENCRYPTION_KEY (see src/secrets.js).
+  let encryptionReady = true;
+  try {
+    getKey();
+  } catch (err) {
+    encryptionReady = false;
+    console.warn(`${err.message} Until then, the bot account cannot be connected.`);
+  }
 
   // On every request: someone who was removed from the lists is logged out right away.
   app.use((req, res, next) => {
@@ -45,7 +55,8 @@ function setupAuth(app, port) {
   // purpose: 'login' or 'bot'. extra: more settings for Twitch's login page.
   function redirectToTwitch(req, res, purpose, scopes, extra = {}) {
     if (!isConfigured) {
-      return res.status(503).send('Twitch login is not set up yet. Add TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET to .env (see README).');
+      return sendError(req, res, 503, 'Logging in with Twitch is not set up yet. '
+        + 'An admin needs to add TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET to .env (see the README).');
     }
     // A random "state" value proves later that the callback belongs to a login we started.
     const state = crypto.randomBytes(16).toString('hex');
@@ -65,13 +76,23 @@ function setupAuth(app, port) {
   }
 
   // Dashboard login: no extra permissions, we only need to know who is logging in.
-  app.get('/auth/twitch', (req, res) => redirectToTwitch(req, res, 'login', []));
+  // ?returnTo=/some/page: where to go after logging in. Only addresses on this site
+  // (starting with one "/"), so a link can never send someone to another website.
+  app.get('/auth/twitch', (req, res) => {
+    const { returnTo } = req.query;
+    if (typeof returnTo === 'string' && /^\/[a-zA-Z0-9_/-]*$/.test(returnTo) && !returnTo.startsWith('//')) {
+      req.session.returnTo = returnTo;
+    }
+    redirectToTwitch(req, res, 'login', []);
+  });
 
   // Bot account: admins only.
   // force_verify makes Twitch show its approve screen, with a "not you?" link,
   // so you can pick the bot account instead of the account you are logged in with.
   app.get('/auth/bot', (req, res) => {
-    if (!req.session.user || !isAdmin(req.session.user.login)) return res.redirect('/');
+    if (!req.session.user || !isAdmin(req.session.user.login)) {
+      return sendError(req, res, 403, 'Only bot admins can connect the bot account.');
+    }
     redirectToTwitch(req, res, 'bot', BOT_SCOPES, { force_verify: 'true' });
   });
 
@@ -83,9 +104,9 @@ function setupAuth(app, port) {
     delete req.session.oauthState;
     delete req.session.oauthPurpose;
 
-    if (error) return res.status(400).send(`Login was cancelled on Twitch. ${backLink}`);
+    if (error) return sendError(req, res, 400, 'The login was cancelled on Twitch. You can try again any time.');
     if (!state || state !== expectedState) {
-      return res.status(400).send(`Login failed: invalid state. Please try again. ${backLink}`);
+      return sendError(req, res, 400, 'This login link is not valid (anymore). Please log in again.');
     }
 
     let tokens;
@@ -95,7 +116,7 @@ function setupAuth(app, port) {
       account = await getOwnUser(tokens.access_token);
     } catch (err) {
       console.error('Twitch login failed:', err.message);
-      return res.status(502).send(`Login failed while talking to Twitch. ${backLink}`);
+      return sendError(req, res, 502, 'Logging in failed while talking to Twitch. Please try again in a moment.');
     }
 
     if (purpose === 'bot') return finishBotConnect(req, res, tokens, account);
@@ -106,7 +127,7 @@ function setupAuth(app, port) {
     // Only accounts on the allowed list get in.
     if (!isAllowed(user.login)) {
       console.warn(`Login refused for ${user.login}: not in DASHBOARD_ALLOWED_USERS or BOT_ADMINS.`);
-      return res.status(403).send(`This Twitch account is not allowed to use this dashboard. ${backLink}`);
+      return sendError(req, res, 403, `The Twitch account ${user.displayName} does not have access to KjeldBot yet.`);
     }
 
     // Where to go after logging in (set by pages that need a login, like the profile page).
@@ -114,7 +135,10 @@ function setupAuth(app, port) {
 
     // Start a fresh session on login (prevents reusing a session from before login).
     req.session.regenerate((err) => {
-      if (err) return res.status(500).send('Could not start a session.');
+      if (err) {
+        console.error('Could not start a session:', err);
+        return sendError(req, res, 500);
+      }
       req.session.user = user;
       console.log(`Logged in: ${user.login}`);
       res.redirect(returnTo);
@@ -123,7 +147,11 @@ function setupAuth(app, port) {
 
   async function finishBotConnect(req, res, tokens, account) {
     if (!req.session.user || !isAdmin(req.session.user.login)) {
-      return res.status(403).send(`Only bot admins can connect the bot account. ${backLink}`);
+      return sendError(req, res, 403, 'Only bot admins can connect the bot account.');
+    }
+    if (!encryptionReady) {
+      return sendError(req, res, 503,
+        'Set TOKEN_ENCRYPTION_KEY in .env first (see .env.example), restart the server, and connect again.');
     }
 
     // Stop the bot with the old bot account first, if there was one.
@@ -136,18 +164,20 @@ function setupAuth(app, port) {
     });
     console.log(`Bot account connected: ${account.login} (by ${req.session.user.login})`);
     await bot.start().catch((err) => console.error('Bot could not start:', err.message));
-    res.redirect('/');
+    res.redirect('/admin');
   }
 
   // Disconnect the bot account: stop the bot, tell Twitch to cancel its token, forget it.
   app.post('/auth/bot/disconnect', async (req, res) => {
-    if (!req.session.user || !isAdmin(req.session.user.login)) return res.redirect('/');
+    if (!req.session.user || !isAdmin(req.session.user.login)) {
+      return sendError(req, res, 403, 'Only bot admins can disconnect the bot account.');
+    }
     bot.stop();
     const saved = loadToken();
     if (saved) await revokeToken(saved.accessToken).catch(() => {});
     clearToken();
     console.log(`Bot account disconnected by ${req.session.user.login}`);
-    res.redirect('/');
+    res.redirect('/admin');
   });
 
   // Log out of the dashboard: throw the session away.

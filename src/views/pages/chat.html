@@ -1,0 +1,16 @@
+<h1>Chat in your channel</h1>
+<p>Bot status: <strong id="bot-status">loading...</strong></p>
+
+<p id="chat-off" hidden>The bot is not in your channel. <a href="/">Add it on the dashboard</a> to see your chat here.</p>
+
+<div id="chat-on" hidden>
+  <p>The bot in your channel: <strong id="channel-state">-</strong></p>
+
+  <form id="bot-say">
+    <input name="message" maxlength="500" placeholder="Say something as the bot" autocomplete="off" size="50">
+    <button type="submit">Send</button>
+  </form>
+
+  <h2>Recent chat</h2>
+  <ul id="bot-messages"></ul>
+</div>

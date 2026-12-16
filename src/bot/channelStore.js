@@ -1,30 +1,38 @@
-// The channels the bot has been added to, saved in data/channels.json so the bot
-// rejoins them after a restart. Each channel: { id, login, displayName, addedAt }.
+// The channels the bot has been added to, saved in the database (table channels),
+// so the bot rejoins them after a restart. Each channel: { id, login, displayName, addedAt }.
 
-const fs = require('fs');
-const path = require('path');
-
-const channelsFile = path.join(__dirname, '..', '..', 'data', 'channels.json');
+const { db } = require('../db');
 
 function loadChannels() {
-  if (!fs.existsSync(channelsFile)) return [];
-  return JSON.parse(fs.readFileSync(channelsFile, 'utf8'));
+  return db.prepare(`
+    SELECT twitch_id AS id, login, display_name AS displayName, added_at AS addedAt
+    FROM channels
+    ORDER BY added_at
+  `).all();
 }
 
-function saveChannels(channels) {
-  fs.mkdirSync(path.dirname(channelsFile), { recursive: true });
-  fs.writeFileSync(channelsFile, JSON.stringify(channels, null, 2));
-}
-
-// Adds a channel (or updates its name if it was already added).
+// Adds a channel. If it was already added, only its name is updated (a streamer can
+// rename their Twitch account; the id stays the same).
 function addChannel(channel) {
-  const channels = loadChannels().filter((c) => c.id !== channel.id);
-  channels.push({ ...channel, addedAt: new Date().toISOString() });
-  saveChannels(channels);
+  db.prepare(`
+    INSERT INTO channels (twitch_id, login, display_name)
+    VALUES (@id, @login, @displayName)
+    ON CONFLICT (twitch_id) DO UPDATE SET
+      login = excluded.login,
+      display_name = excluded.display_name
+  `).run(channel);
 }
 
 function removeChannel(channelId) {
-  saveChannels(loadChannels().filter((c) => c.id !== channelId));
+  db.prepare('DELETE FROM channels WHERE twitch_id = ?').run(channelId);
 }
 
-module.exports = { loadChannels, addChannel, removeChannel };
+// Finds a channel the bot is in by its Twitch name (lowercase). null if it is not in it.
+function findChannelByLogin(login) {
+  return db.prepare(`
+    SELECT twitch_id AS id, login, display_name AS displayName, added_at AS addedAt
+    FROM channels WHERE login = ?
+  `).get(String(login).toLowerCase()) || null;
+}
+
+module.exports = { loadChannels, addChannel, removeChannel, findChannelByLogin };

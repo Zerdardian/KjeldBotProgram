@@ -1,0 +1,67 @@
+const { startApp } = require('./helpers');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { apiRouter } = require('../src/api');
+
+let app;
+test.before(async () => {
+  app = await startApp((a) => a.use('/api', apiRouter));
+});
+test.after(() => app.close());
+
+const json = async (res) => ({ status: res.status, body: await res.json() });
+
+test('status is public; the rest needs a login', async () => {
+  const status = await json(await app.request('/api/status'));
+  assert.equal(status.status, 200);
+  assert.equal(status.body.bot.connected, false);
+  for (const path of ['/api/me', '/api/bot', '/api/commands']) {
+    assert.equal((await app.request(path)).status, 401, path);
+  }
+});
+
+test('commands: add, change and remove in your own channel', async () => {
+  let res = await json(await app.request('/api/commands', { as: 'normal', method: 'POST', body: { name: '!Socials', response: 'x.com/me' } }));
+  assert.equal(res.status, 201);
+  assert.equal(res.body.command.name, 'socials');
+
+  res = await json(await app.request('/api/commands/socials', { as: 'normal', method: 'PUT', body: { enabled: false } }));
+  assert.equal(res.body.command.enabled, false);
+  res = await json(await app.request('/api/commands/socials', { as: 'normal', method: 'PUT', body: { response: 'new', enabled: true } }));
+  assert.deepEqual([res.body.command.response, res.body.command.enabled], ['new', true]);
+
+  assert.equal((await app.request('/api/commands/socials', { as: 'normal', method: 'PUT', body: {} })).status, 400);
+  assert.equal((await app.request('/api/commands', { as: 'normal', method: 'POST', body: { name: 'socials', response: 'dup' } })).status, 400);
+});
+
+test('commands: other users cannot see or change yours', async () => {
+  const theirs = await json(await app.request('/api/commands', { as: 'other' }));
+  assert.deepEqual(theirs.body.commands, []);
+  assert.equal((await app.request('/api/commands/socials', { as: 'other', method: 'PUT', body: { response: 'hijack' } })).status, 404);
+  assert.equal((await app.request('/api/commands/socials', { as: 'other', method: 'DELETE' })).status, 404);
+  const mine = await json(await app.request('/api/commands', { as: 'normal' }));
+  assert.equal(mine.body.commands[0].response, 'new');
+});
+
+test('commands: removing one that does not exist is a 404', async () => {
+  assert.equal((await app.request('/api/commands/socials', { as: 'normal', method: 'DELETE' })).status, 200);
+  assert.equal((await app.request('/api/commands/socials', { as: 'normal', method: 'DELETE' })).status, 404);
+});
+
+test('bot start/stop are for admins only', async () => {
+  assert.equal((await app.request('/api/bot/start', { as: 'normal', method: 'POST' })).status, 403);
+  assert.equal((await app.request('/api/bot/stop', { as: 'normal', method: 'POST' })).status, 403);
+  // An admin can, but without a bot account the bot cannot start yet.
+  const res = await json(await app.request('/api/bot/start', { as: 'admin', method: 'POST' }));
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /bot account/);
+});
+
+test('unknown API addresses and broken JSON get JSON errors', async () => {
+  const missing = await json(await app.request('/api/nope'));
+  assert.deepEqual([missing.status, missing.body.error], [404, 'Not found']);
+  const broken = await app.request('/api/commands', {
+    as: 'normal', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: undefined,
+  });
+  assert.ok(broken.status < 500);
+});

@@ -1,0 +1,114 @@
+// Database migrations: the steps that build the database, in order.
+//
+// Rules:
+// - Never change or remove a migration that has been released: databases that already
+//   ran it would not run it again. To change something, ADD a new migration at the end.
+// - Each migration runs inside a transaction (see ./index.js).
+// - up(db, { dataDir }) gets the folder the database file is in (null for an in-memory database).
+
+const fs = require('fs');
+const path = require('path');
+const { encrypt, isEncrypted } = require('../secrets');
+
+// Reads a JSON file. Strips a "BOM" first: an invisible marker some editors (like
+// Notepad) put at the start of a file, which JSON.parse does not accept.
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+
+module.exports = [
+  {
+    name: 'create channels, bot_account and sessions tables',
+    up(db) {
+      db.exec(`
+        -- Channels the bot has been added to.
+        CREATE TABLE channels (
+          twitch_id    TEXT PRIMARY KEY,
+          login        TEXT NOT NULL,
+          display_name TEXT NOT NULL,
+          added_at     TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- The one Twitch account the bot chats with. id is always 1: there is only one row.
+        CREATE TABLE bot_account (
+          id            INTEGER PRIMARY KEY CHECK (id = 1),
+          twitch_id     TEXT NOT NULL,
+          login         TEXT NOT NULL,
+          access_token  TEXT NOT NULL,
+          refresh_token TEXT NOT NULL,
+          updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Dashboard login sessions, so you stay logged in when the server restarts.
+        CREATE TABLE sessions (
+          sid        TEXT PRIMARY KEY,
+          data       TEXT NOT NULL,
+          expires_at INTEGER NOT NULL -- milliseconds since 1970, like Date.now()
+        );
+        CREATE INDEX sessions_expires_at ON sessions (expires_at);
+      `);
+    },
+  },
+  {
+    name: 'import data/channels.json and data/bot-token.json',
+    up(db, { dataDir }) {
+      // Before v0.4.0 this data was saved in JSON files next to the database. Copy it in
+      // once, then rename the files to .bak (kept as a backup, no longer used).
+      if (!dataDir) return;
+      const channelsFile = path.join(dataDir, 'channels.json');
+      if (fs.existsSync(channelsFile)) {
+        const insert = db.prepare(
+          'INSERT OR IGNORE INTO channels (twitch_id, login, display_name, added_at) VALUES (?, ?, ?, ?)',
+        );
+        // SQLite's datetime format: "2026-12-16 14:20:00" (the JSON had "2026-12-16T14:20:00.000Z").
+        const toSqliteTime = (iso) => new Date(iso || Date.now()).toISOString().replace('T', ' ').slice(0, 19);
+        for (const c of readJson(channelsFile)) {
+          insert.run(c.id, c.login, c.displayName, toSqliteTime(c.addedAt));
+        }
+        fs.renameSync(channelsFile, `${channelsFile}.bak`);
+        console.log('Database: imported data/channels.json (renamed to channels.json.bak)');
+      }
+
+      const tokenFile = path.join(dataDir, 'bot-token.json');
+      if (fs.existsSync(tokenFile)) {
+        const t = readJson(tokenFile);
+        db.prepare(
+          'INSERT INTO bot_account (id, twitch_id, login, access_token, refresh_token) VALUES (1, ?, ?, ?, ?)',
+        ).run(t.botId, t.botLogin, t.accessToken, t.refreshToken);
+        fs.renameSync(tokenFile, `${tokenFile}.bak`);
+        console.log('Database: imported data/bot-token.json (renamed to bot-token.json.bak)');
+      }
+    },
+  },
+  {
+    name: 'create commands table',
+    up(db) {
+      db.exec(`
+        -- Custom chat commands, per channel. Made on the dashboard or with !command in chat.
+        -- No link to the channels table on purpose: a streamer who removes the bot and
+        -- adds it back later still has their commands.
+        CREATE TABLE commands (
+          channel_id TEXT    NOT NULL,            -- Twitch id of the channel
+          name       TEXT    NOT NULL,            -- lowercase, without "!"
+          response   TEXT    NOT NULL,            -- what the bot says; may contain {user} etc.
+          enabled    INTEGER NOT NULL DEFAULT 1,  -- 1 = on, 0 = off
+          use_count  INTEGER NOT NULL DEFAULT 0,
+          created_by TEXT    NOT NULL,            -- Twitch login of whoever added it
+          created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, name)
+        );
+      `);
+    },
+  },
+  {
+    name: 'encrypt bot account tokens',
+    up(db) {
+      // Before v0.4.0 the bot's tokens were stored as plain text. Encrypt them with
+      // TOKEN_ENCRYPTION_KEY (see src/secrets.js). Without a bot account, nothing to do.
+      const row = db.prepare('SELECT access_token, refresh_token FROM bot_account WHERE id = 1').get();
+      if (!row) return;
+      const secure = (value) => (isEncrypted(value) ? value : encrypt(value));
+      db.prepare('UPDATE bot_account SET access_token = ?, refresh_token = ? WHERE id = 1')
+        .run(secure(row.access_token), secure(row.refresh_token));
+    },
+  },
+];

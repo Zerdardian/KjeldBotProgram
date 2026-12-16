@@ -5,7 +5,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch-path=src --watch-path=package.json src/index.js --dev"
+    "dev": "node --watch-path=src --watch-path=package.json src/index.js --dev",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [
     "twitch",
@@ -16,9 +17,10 @@
   "author": "Zerdardian",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "express": "^5.3.0",
     "express-session": "^1.19.0"
   }

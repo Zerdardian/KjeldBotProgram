@@ -12,6 +12,7 @@
 const { helix, refreshToken, validateToken } = require('../twitch');
 const { loadToken, saveToken } = require('./tokenStore');
 const channelStore = require('./channelStore');
+const { handleChatMessage } = require('./chatCommands');
 
 const EVENTSUB_URL = 'wss://eventsub.wss.twitch.tv/ws';
 const MAX_MESSAGES = 50; // Recent chat messages kept per channel, for the dashboard.
@@ -272,12 +273,10 @@ async function onChatMessage(event) {
   // Ignore the bot's own messages, so it never answers itself.
   if (event.chatter_user_id === token.botId) return;
 
-  // Commands. Just one for now, to show the bot works.
+  // Commands (!ping, !command, custom commands): see ./chatCommands.js.
   // A failed reply is only logged: it should not stop the bot.
-  if (event.message.text.trim().toLowerCase() === '!ping') {
-    await say(event.broadcaster_user_id, 'Pong!')
-      .catch((err) => console.error(`Bot: reply in #${event.broadcaster_user_login} failed:`, err.message));
-  }
+  await handleChatMessage(event, (text) => say(event.broadcaster_user_id, text))
+    .catch((err) => console.error(`Bot: reply in #${event.broadcaster_user_login} failed:`, err.message));
 }
 
 // Sends a chat message as the bot account, in one channel.

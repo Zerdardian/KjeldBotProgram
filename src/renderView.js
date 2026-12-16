@@ -17,7 +17,7 @@ function escapeHtml(text) {
 // Reads an HTML file from src/views and fills in placeholders with the given values.
 //   {{name}}    is escaped: safe for any text, including things users typed.
 //   {{{name}}}  is inserted as-is: only for HTML that we wrote ourselves.
-// Example: renderView('index.html', { version: '0.1.0' }) turns {{version}} into 0.1.0.
+// Example: renderView('layout.html', { version: '0.1.0' }) turns {{version}} into 0.1.0.
 function renderView(name, values) {
   const html = fs.readFileSync(path.join(viewsDir, name), 'utf8');
   return html.replace(/{{{(\w+)}}}|{{(\w+)}}/g, (match, rawKey, key) => {
