@@ -1,6 +1,6 @@
 {
   "name": "kjeldbotprogram",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A Twitch bot controlled through a web dashboard (Node.js + Express.js)",
   "main": "src/index.js",
   "scripts": {
