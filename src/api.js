@@ -4,12 +4,18 @@
 //   GET  /api/me         logged in only: the Twitch account you are logged in with
 //   GET    /api/bot          logged in: bot status, and the bot in your own channel
 //   POST   /api/bot/channel  logged in: add the bot to your own channel
+//   PUT    /api/bot/channel  logged in: settings, { "sharedChatOwnOnly": true|false }
 //   DELETE /api/bot/channel  logged in: remove the bot from your own channel
 //   POST   /api/bot/say      logged in: send { "message": "..." } as the bot in your channel
 //   GET    /api/commands          logged in: the custom commands of your channel
 //   POST   /api/commands          logged in: add { "name": "discord", "response": "..." }
-//   PUT    /api/commands/:name    logged in: change { "response": "..." } and/or { "enabled": false }
+//   GET    /api/commands/:name    logged in: one command, with all its settings
+//   PUT    /api/commands/:name    logged in: change any of { "response", "enabled", "cooldown",
+//                                 "allowed", "keywords" } (see src/bot/commandStore.js)
 //   DELETE /api/commands/:name    logged in: remove a command
+//   GET    /api/regulars          logged in: the regulars of your channel
+//   POST   /api/regulars          logged in: add { "login": "someviewer" }
+//   DELETE /api/regulars/:login   logged in: remove a regular
 //   POST   /api/bot/start    admins: turn the bot on
 //   POST   /api/bot/stop     admins: turn the bot off (in every channel)
 //
@@ -24,6 +30,8 @@ const { version } = require('../package.json');
 const bot = require('./bot/bot');
 const { isAdmin } = require('./access');
 const commands = require('./bot/commandStore');
+const { getChannel } = require('./bot/channelStore');
+const regulars = require('./bot/regularStore');
 
 const router = express.Router();
 
@@ -75,6 +83,19 @@ router.post('/bot/channel', requireLogin, async (req, res) => {
   res.json(botStatusFor(req.session.user));
 });
 
+// Settings of the bot in your own channel. For now: { "sharedChatOwnOnly": true|false }.
+router.put('/bot/channel', requireLogin, (req, res) => {
+  const { sharedChatOwnOnly } = req.body || {};
+  if (typeof sharedChatOwnOnly !== 'boolean') {
+    return res.status(400).json({ error: 'Send { "sharedChatOwnOnly": true } or false.' });
+  }
+  if (!getChannel(req.session.user.id)) {
+    return res.status(404).json({ error: 'The bot is not in your channel.' });
+  }
+  bot.setSharedChatOwnOnly(req.session.user.id, sharedChatOwnOnly);
+  res.json(botStatusFor(req.session.user));
+});
+
 router.delete('/bot/channel', requireLogin, async (req, res) => {
   await bot.leaveChannel(req.session.user.id);
   res.json(botStatusFor(req.session.user));
@@ -102,18 +123,40 @@ router.post('/commands', requireLogin, (req, res) => {
   res.status(201).json({ command });
 });
 
+router.get('/commands/:name', requireLogin, (req, res) => {
+  const name = commands.normalizeName(req.params.name);
+  const command = commands.getCommand(req.session.user.id, name);
+  if (!command) return res.status(404).json({ error: `Command !${name} does not exist.` });
+  res.json({ command });
+});
+
+// Changes any of { response, enabled, cooldown, allowed, keywords }: see commandStore.js.
 router.put('/commands/:name', requireLogin, (req, res) => {
-  const channelId = req.session.user.id;
-  const { response, enabled } = req.body || {};
-  let command;
-  if (response !== undefined) command = commands.editCommand(channelId, req.params.name, response);
-  if (enabled !== undefined) command = commands.setEnabled(channelId, req.params.name, Boolean(enabled));
-  if (!command) return res.status(400).json({ error: 'Send "response" and/or "enabled".' });
+  const { response, enabled, cooldown, allowed, keywords } = req.body || {};
+  const command = commands.updateCommand(req.session.user.id, req.params.name, {
+    response, enabled: enabled === undefined ? undefined : Boolean(enabled), cooldown, allowed, keywords,
+  });
   res.json({ command });
 });
 
 router.delete('/commands/:name', requireLogin, (req, res) => {
   commands.removeCommand(req.session.user.id, req.params.name);
+  res.json({ removed: true });
+});
+
+// ---------- Regulars (always of your own channel) ----------
+
+router.get('/regulars', requireLogin, (req, res) => {
+  res.json({ regulars: regulars.listRegulars(req.session.user.id) });
+});
+
+router.post('/regulars', requireLogin, (req, res) => {
+  const login = regulars.addRegular(req.session.user.id, req.body?.login, req.session.user.login);
+  res.status(201).json({ login });
+});
+
+router.delete('/regulars/:login', requireLogin, (req, res) => {
+  regulars.removeRegular(req.session.user.id, req.params.login);
   res.json({ removed: true });
 });
 

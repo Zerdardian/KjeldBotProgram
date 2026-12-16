@@ -28,6 +28,23 @@ function refreshToken(token) {
   return requestToken({ grant_type: 'refresh_token', refresh_token: token });
 }
 
+// The app's own token ("app access token"): it belongs to KjeldBot as an app, not to an
+// account. The bot uses it to chat as a "chat bot", which lets it keep replies in the
+// streamer's own chat during Shared Chat. Kept in memory and reused until it expires.
+let appToken = null; // { accessToken, expiresAt }
+
+async function getAppToken() {
+  if (appToken && appToken.expiresAt > Date.now() + 60 * 1000) return appToken.accessToken;
+  const fresh = await requestToken({ grant_type: 'client_credentials' });
+  appToken = { accessToken: fresh.access_token, expiresAt: Date.now() + fresh.expires_in * 1000 };
+  return appToken.accessToken;
+}
+
+// Throws the cached app token away, e.g. after Twitch answered 401 to it.
+function forgetAppToken() {
+  appToken = null;
+}
+
 // Checks if an access token still works. Twitch asks apps to do this hourly.
 async function validateToken(accessToken) {
   const response = await fetch(VALIDATE_URL, { headers: { Authorization: `OAuth ${accessToken}` } });
@@ -69,4 +86,6 @@ async function getOwnUser(accessToken) {
   };
 }
 
-module.exports = { exchangeCode, refreshToken, validateToken, revokeToken, helix, getOwnUser };
+module.exports = {
+  exchangeCode, refreshToken, getAppToken, forgetAppToken, validateToken, revokeToken, helix, getOwnUser,
+};

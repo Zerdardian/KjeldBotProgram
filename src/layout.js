@@ -11,22 +11,36 @@ function configureLayout({ version, liveReloadScript }) {
   settings = { version, liveReloadScript };
 }
 
-// The menu at the top of every page.
-function navHtml(user) {
-  if (!user) return '<a href="/">KjeldBot</a> | <a href="/auth/twitch">Log in with Twitch</a>';
-  const me = `/${escapeHtml(user.login)}`;
+// "/Name/Commands/" and "/name/commands" are the same page: compare them like this.
+const samePath = (a, b) => a.toLowerCase().replace(/\/+$/, '') === b.toLowerCase().replace(/\/+$/, '');
+
+// The menu at the top of every page. currentPath: the page being shown, which gets
+// aria-current="page" (screen readers announce it; the CSS highlights it).
+function navHtml(user, currentPath) {
+  if (!user) {
+    return '<ul class="nav-links"><li><a class="button" href="/auth/twitch">Log in with Twitch</a></li></ul>';
+  }
+  const me = `/${user.login}`;
   const links = [
-    '<a href="/">Dashboard</a>',
-    `<a href="${me}/commands">Commands</a>`,
-    `<a href="${me}/chat">Chat</a>`,
-    `<a href="${me}/">Profile</a>`,
-    ...(isAdmin(user.login) ? ['<a href="/admin">Admin</a>'] : []),
+    [`${me}/`, 'Dashboard'],
+    [`${me}/commands`, 'Commands'],
+    [`${me}/chat`, 'Chat'],
+    [`${me}/profile`, 'Profile'],
+    ...(isAdmin(user.login) ? [['/admin', 'Admin']] : []),
   ];
-  return `${links.join(' | ')}
-      <form method="post" action="/auth/logout" style="display: inline">
-        | Logged in as <strong>${escapeHtml(user.displayName)}</strong>
-        <button type="submit">Log out</button>
-      </form>`;
+  // The page itself, or a page under it (/<you>/commands/discord is under Commands).
+  // Not for Dashboard (/<you>/): every page of yours is under that one.
+  const isCurrent = (href) => samePath(href, currentPath)
+    || (href !== `${me}/` && currentPath.toLowerCase().startsWith(`${href.toLowerCase()}/`));
+  const items = links.map(([href, label]) => {
+    const current = isCurrent(href) ? ' aria-current="page"' : '';
+    return `<li><a href="${escapeHtml(href)}"${current}>${label}</a></li>`;
+  });
+  return `<ul class="nav-links">${items.join('')}</ul>
+          <form class="nav-account" method="post" action="/auth/logout">
+            <span>Logged in as <strong>${escapeHtml(user.displayName)}</strong></span>
+            <button type="submit" class="button button--secondary button--small">Log out</button>
+          </form>`;
 }
 
 // Sends a page: the layout, with the content of src/views/pages/<view>.html.
@@ -38,7 +52,7 @@ function sendPage(req, res, { title, view, values = {}, scripts = [], status = 2
   res.status(status).send(renderView('layout.html', {
     title,
     version: settings.version,
-    nav: navHtml(req.session && req.session.user),
+    nav: navHtml(req.session && req.session.user, req.path),
     content: renderView(`pages/${view}.html`, values),
     scripts: scriptTags,
     liveReload: settings.liveReloadScript,

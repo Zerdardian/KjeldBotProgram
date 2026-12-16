@@ -1,52 +1,89 @@
-// /<username>/commands: the custom commands of your channel.
+// /<username>/commands: the custom commands of your channel, and your regulars.
 
 // Builds one table cell. text goes in with textContent, so it stays plain text.
-function cell(text) {
+function cell(text, className) {
   const td = document.createElement('td');
   if (text !== undefined) td.textContent = text;
+  if (className) td.className = className;
   return td;
 }
 
-function button(label, onClick) {
+function button(label, className, onClick) {
   const b = document.createElement('button');
   b.type = 'button';
+  b.className = className;
   b.textContent = label;
   b.addEventListener('click', onClick);
   return b;
 }
 
+function link(label, href, className) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.textContent = label;
+  if (className) a.className = className;
+  return a;
+}
+
 const commandUrl = (name) => `/api/commands/${encodeURIComponent(name)}`;
+// The edit page of a command: this page's address + /<name> (without "!").
+const editPage = (name) => `${window.location.pathname.replace(/\/+$/, '')}/${encodeURIComponent(name)}`;
+
+const GROUP_LABELS = { subscriber: 'Subscribers', regular: 'Regulars', vip: 'VIPs', moderator: 'Moderators' };
+
+// ['everyone'] -> "Everyone", [] -> "Only you", ['vip', 'moderator'] -> "VIPs, Moderators".
+function whoLabel(allowed) {
+  if (allowed.includes('everyone')) return 'Everyone';
+  if (allowed.length === 0) return 'Only you';
+  return allowed.map((group) => GROUP_LABELS[group] || group).join(', ');
+}
+
+// ---------- Commands ----------
 
 function renderCommands(commands) {
   const rows = commands.map((command) => {
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
     toggle.checked = command.enabled;
-    toggle.title = command.enabled ? 'On: click to turn off' : 'Off: click to turn on';
-    toggle.addEventListener('change', () => commandAction('PUT', commandUrl(command.name), { enabled: toggle.checked }));
-
+    toggle.setAttribute('aria-label', `!${command.name} is on`); // For screen readers.
+    toggle.addEventListener('change', () => commandAction(
+      'PUT', commandUrl(command.name), { enabled: toggle.checked },
+      `!${command.name} is ${toggle.checked ? 'on' : 'off'}.`,
+    ));
     const onCell = cell();
     onCell.append(toggle);
 
-    const actions = cell();
+    const nameCell = cell(undefined, 'command-name');
+    nameCell.append(link(`!${command.name}`, editPage(command.name)));
+
+    const actions = document.createElement('div');
+    actions.className = 'actions';
     actions.append(
-      button('Edit', () => {
-        const response = prompt(`New text for !${command.name}:`, command.response);
-        if (response !== null) commandAction('PUT', commandUrl(command.name), { response });
-      }),
-      button('Remove', () => {
-        if (confirm(`Remove !${command.name}?`)) commandAction('DELETE', commandUrl(command.name));
+      link('Edit', editPage(command.name), 'button button--secondary button--small'),
+      button('Remove', 'button--danger button--small', () => {
+        if (confirm(`Remove !${command.name}?`)) {
+          commandAction('DELETE', commandUrl(command.name), {}, `!${command.name} removed.`);
+        }
       }),
     );
+    const actionsCell = cell();
+    actionsCell.append(actions);
 
     const tr = document.createElement('tr');
-    tr.append(cell(`!${command.name}`), cell(command.response), cell(String(command.useCount)), onCell, actions);
+    tr.append(
+      nameCell,
+      cell(command.response),
+      cell(whoLabel(command.allowed)),
+      cell(String(command.useCount)),
+      onCell,
+      actionsCell,
+    );
     return tr;
   });
 
   if (rows.length === 0) {
-    const td = cell('No commands yet. Add one above, or with !command add in your chat.');
-    td.colSpan = 5;
+    const td = cell('No commands yet. Add one above, or with !command add in your chat.', 'muted');
+    td.colSpan = 6;
     const tr = document.createElement('tr');
     tr.append(td);
     rows.push(tr);
@@ -59,24 +96,61 @@ async function loadCommands() {
   if (response.ok) renderCommands((await response.json()).commands);
 }
 
-async function commandAction(method, path, body) {
-  const ok = await send(method, path, body);
+async function commandAction(method, path, body, successMessage) {
+  const ok = await send(method, path, body, successMessage);
   await loadCommands();
   return ok;
 }
 
+// The "!" is shown in front of the field, so it cannot be typed in the name itself.
+$('command-name').addEventListener('input', (event) => {
+  event.target.value = event.target.value.replace(/[!\s]/g, '');
+});
+
 $('command-add').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.target;
+  const name = form.elements.name.value.trim().toLowerCase();
   const ok = await commandAction('POST', '/api/commands', {
-    name: form.elements.name.value,
+    name,
     response: form.elements.response.value,
-  });
+  }, `Command !${name} added. Click Edit for more settings.`);
   if (ok) form.reset();
 });
 
-// Commands also change from chat (!command add ...), so reload them now and then.
-// Not while you are typing in the add form, so nothing jumps around.
+// ---------- Regulars ----------
+
+async function loadRegulars() {
+  const response = await fetch('/api/regulars');
+  if (!response.ok) return;
+  const { regulars } = await response.json();
+  const items = regulars.map((regular) => {
+    const fragment = document.createDocumentFragment();
+    const login = document.createElement('strong');
+    login.textContent = regular.login;
+    fragment.append(login, ' ', button('Remove', 'button--danger button--small', async () => {
+      await send('DELETE', `/api/regulars/${encodeURIComponent(regular.login)}`, {}, `${regular.login} is no longer a regular.`);
+      loadRegulars();
+    }));
+    return fragment;
+  });
+  listItems($('regular-list'), items, 'No regulars yet.');
+}
+
+$('regular-add').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const login = form.elements.login.value.trim().replace(/^@/, '').toLowerCase();
+  if (await send('POST', '/api/regulars', { login }, `${login} is now a regular.`)) form.reset();
+  loadRegulars();
+});
+
+// Commands and regulars also change from chat (!command, !regular), so reload them now
+// and then. Not while you are typing in a form, so nothing jumps around.
 every(10000, () => {
-  if (!$('command-add').contains(document.activeElement)) loadCommands();
+  const typing = $('command-add').contains(document.activeElement) || $('regular-add').contains(document.activeElement);
+  if (!typing) {
+    loadCommands();
+    loadRegulars();
+  }
 });

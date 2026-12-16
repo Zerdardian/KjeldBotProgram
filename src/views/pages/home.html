@@ -1,8 +1,11 @@
 <h1>Welcome, {{displayName}}</h1>
 
-<section>
+<section class="card">
   <h2>KjeldBot in your channel</h2>
-  <p>Bot: <strong id="bot-account">-</strong> | Status: <strong id="bot-status">loading...</strong></p>
+  <p>
+    Bot: <strong id="bot-account">-</strong>
+    <span id="bot-status" class="status">loading...</span>
+  </p>
 
   <div id="channel-off" hidden>
     <p>The bot is not in your channel yet.</p>
@@ -10,8 +13,19 @@
   </div>
 
   <div id="channel-on" hidden>
-    <p>The bot is in your channel: <strong id="channel-state">-</strong></p>
-    <p>Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
-    <button type="button" id="channel-remove">Remove the bot from my channel</button>
+    <p>In your channel: <span id="channel-state" class="status">-</span></p>
+    <p class="muted">Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
+    <button type="button" id="channel-remove" class="button--danger">Remove the bot from my channel</button>
   </div>
+</section>
+
+<section id="shared-chat" class="card" hidden>
+  <h2>Shared Chat</h2>
+  <p>When you share your chat with other streamers, Twitch can show the bot's replies in every channel of the session, or only in yours.</p>
+  <label class="checkbox">
+    <input type="checkbox" id="shared-chat-own-only">
+    Only show the bot's replies in my own chat
+  </label>
+  <p class="muted">When this is on, the bot also ignores commands typed in your partners' chats. It needs to be a moderator in your channel for this.</p>
+  <p id="shared-chat-warning" class="notice notice--error notice--inline" role="status" hidden></p>
 </section>

@@ -1,22 +1,39 @@
 // /<username>/chat: recent chat in your channel, and saying something as the bot.
 
+// One chat line: the time, then "name: message".
+function chatLine(message) {
+  const fragment = document.createDocumentFragment();
+  const time = document.createElement('time');
+  time.dateTime = message.time;
+  time.textContent = new Date(message.time).toLocaleTimeString();
+  const name = document.createElement('strong');
+  name.textContent = message.user;
+  fragment.append(time, name);
+  // Shared Chat: written in a partner's chat.
+  if (message.from) {
+    const from = document.createElement('span');
+    from.className = 'muted';
+    from.textContent = ` (in #${message.from})`;
+    fragment.append(from);
+  }
+  fragment.append(`: ${message.text}`);
+  return fragment;
+}
+
 async function refresh() {
   const bot = await fetchBot();
   if (!bot) return;
 
-  $('bot-status').textContent = statusLabel(bot.status);
+  setStatus($('bot-status'), bot.status);
   const mine = bot.myChannel;
   $('chat-off').hidden = Boolean(mine);
   $('chat-on').hidden = !mine;
   if (!mine) return;
 
-  $('channel-state').textContent = channelState(mine);
+  const { status, label } = channelState(mine);
+  setStatus($('channel-state'), status, label);
   $('bot-say').querySelector('button').disabled = !mine.joined;
-  listItems(
-    $('bot-messages'),
-    mine.messages.slice().reverse().map((m) => `[${new Date(m.time).toLocaleTimeString()}] ${m.user}: ${m.text}`),
-    'No messages yet.',
-  );
+  listItems($('bot-messages'), mine.messages.slice().reverse().map(chatLine), 'No messages yet.');
 }
 
 $('bot-say').addEventListener('submit', async (event) => {

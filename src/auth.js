@@ -18,8 +18,9 @@ const { getKey } = require('./secrets');
 
 const TWITCH_AUTHORIZE_URL = 'https://id.twitch.tv/oauth2/authorize';
 
-// Permissions the bot account needs: read chat and send chat messages.
-const BOT_SCOPES = ['user:read:chat', 'user:write:chat'];
+// Permissions the bot account needs: read chat, send chat messages, and user:bot: chat
+// as a "chat bot", which keeps replies in the streamer's own chat during Shared Chat.
+const BOT_SCOPES = ['user:read:chat', 'user:write:chat', 'user:bot'];
 
 const { sendError } = require('./layout');
 
@@ -130,8 +131,9 @@ function setupAuth(app, port) {
       return sendError(req, res, 403, `The Twitch account ${user.displayName} does not have access to KjeldBot yet.`);
     }
 
-    // Where to go after logging in (set by pages that need a login, like the profile page).
-    const returnTo = req.session.returnTo || '/';
+    // Where to go after logging in (set by pages that need a login, like the profile
+    // page). Otherwise: your dashboard.
+    const returnTo = req.session.returnTo || `/${user.login}/`;
 
     // Start a fresh session on login (prevents reusing a session from before login).
     req.session.regenerate((err) => {

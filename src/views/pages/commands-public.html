@@ -1,13 +1,17 @@
 <h1>Commands in {{displayName}}'s chat</h1>
-<p>Type these in <a href="https://www.twitch.tv/{{login}}">twitch.tv/{{login}}</a>'s chat. Words like <code>{user}</code> are filled in by the bot.</p>
 
-<table>
-  <thead>
-    <tr><th>Command</th><th>The bot says</th></tr>
-  </thead>
-  <tbody>
-    {{{rows}}}
-  </tbody>
-</table>
+<section class="card">
+  <p>Type these in <a href="https://www.twitch.tv/{{login}}">twitch.tv/{{login}}</a>'s chat. Words like <code>{user}</code> are filled in by the bot.</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Command</th><th>The bot says</th><th>Who can use it</th></tr>
+      </thead>
+      <tbody>
+        {{{rows}}}
+      </tbody>
+    </table>
+  </div>
+</section>
 
 {{{loginHint}}}

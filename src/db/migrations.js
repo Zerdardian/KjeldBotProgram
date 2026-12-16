@@ -111,4 +111,36 @@ module.exports = [
         .run(secure(row.access_token), secure(row.refresh_token));
     },
   },
+  {
+    name: 'shared chat setting per channel',
+    up(db) {
+      // 1 = during Shared Chat, the bot's replies only show in this channel's own chat
+      //     (and it ignores commands typed in partner channels). 0 = in every channel.
+      db.exec('ALTER TABLE channels ADD COLUMN shared_chat_own_only INTEGER NOT NULL DEFAULT 1');
+    },
+  },
+  {
+    name: 'command settings and regulars',
+    up(db) {
+      db.exec(`
+        -- Seconds before a command answers again in the same channel (5 was fixed before).
+        ALTER TABLE commands ADD COLUMN cooldown_seconds INTEGER NOT NULL DEFAULT 5;
+        -- Who may use it, as a JSON list: ["everyone"], or groups like ["moderator","vip"].
+        -- An empty list: only the streamer. The streamer can always use their commands.
+        ALTER TABLE commands ADD COLUMN allowed TEXT NOT NULL DEFAULT '["everyone"]';
+        -- Words that also trigger the command without "!", as a JSON list.
+        ALTER TABLE commands ADD COLUMN keywords TEXT NOT NULL DEFAULT '[]';
+
+        -- Regulars: viewers a streamer marked as regular, per channel. Commands can be
+        -- limited to them. By Twitch name (lowercase).
+        CREATE TABLE regulars (
+          channel_id TEXT NOT NULL,                       -- Twitch id of the channel
+          login      TEXT NOT NULL,                       -- Twitch name of the regular
+          added_by   TEXT NOT NULL,                       -- Twitch name of whoever added them
+          added_at   TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, login)
+        );
+      `);
+    },
+  },
 ];

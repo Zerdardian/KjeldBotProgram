@@ -1,0 +1,63 @@
+<p><a href="/{{login}}/commands">&larr; All commands</a></p>
+<h1>!{{name}}</h1>
+<p id="command-stats" class="muted">Loading...</p>
+
+<form id="command-edit" class="card stack" data-name="{{name}}">
+  <div class="field">
+    <label for="command-response">What the bot says</label>
+    <textarea id="command-response" name="response" rows="3" maxlength="500" required></textarea>
+    <p class="muted">
+      <code>{user}</code> is whoever used it, <code>{channel}</code> your channel,
+      <code>{count}</code> how often it was used. <span id="response-length">0</span>/500 characters.
+    </p>
+  </div>
+
+  <label class="checkbox">
+    <input type="checkbox" name="enabled">
+    On: the bot answers this command
+  </label>
+
+  <div class="field">
+    <label for="command-cooldown">Cooldown in seconds</label>
+    <input id="command-cooldown" name="cooldown" type="number" min="0" max="3600" step="1" required>
+    <p class="muted">How long the bot waits before it answers this command again in your chat. 0 = no cooldown.</p>
+  </div>
+
+  <fieldset class="fieldset">
+    <legend>Who can use it</legend>
+    <label class="checkbox">
+      <input type="radio" name="who" value="everyone">
+      Everyone
+    </label>
+    <label class="checkbox">
+      <input type="radio" name="who" value="groups">
+      Only these groups:
+    </label>
+    <div id="command-groups" class="choices">
+      <label class="checkbox"><input type="checkbox" name="group" value="subscriber"> Subscribers</label>
+      <label class="checkbox"><input type="checkbox" name="group" value="regular"> Regulars</label>
+      <label class="checkbox"><input type="checkbox" name="group" value="vip"> VIPs</label>
+      <label class="checkbox"><input type="checkbox" name="group" value="moderator"> Moderators</label>
+    </div>
+    <p class="muted">
+      You can always use your own commands. No group ticked: only you.
+      Regulars are the viewers on your <a href="/{{login}}/commands#regulars">regulars list</a>.
+    </p>
+  </fieldset>
+
+  <div class="field">
+    <label for="command-keywords">Keywords (without !)</label>
+    <textarea id="command-keywords" name="keywords" rows="3" placeholder="discord"></textarea>
+    <p class="muted">
+      One per line, at most 10. The bot also answers when a chat message contains one of these
+      words, without "!". For example <code>discord</code> also answers "what is your Discord?".
+      The cooldown and who can use it count here too.
+    </p>
+  </div>
+
+  <div class="actions">
+    <button type="submit">Save</button>
+    <a class="button button--secondary" href="/{{login}}/commands">Back</a>
+    <button type="button" id="command-remove" class="button--danger">Remove this command</button>
+  </div>
+</form>

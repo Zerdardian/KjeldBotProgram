@@ -6,10 +6,11 @@
 // - Reading chat: EventSub over one WebSocket. Twitch sends a "welcome" message with
 //   a session id; we then subscribe that session to "channel.chat.message" events,
 //   once for every channel.
-// - Sending chat: a normal Twitch API call (POST /chat/messages).
+// - Sending chat: a normal Twitch API call (POST /chat/messages). See say() for how
+//   Shared Chat is handled.
 // Docs: https://dev.twitch.tv/docs/eventsub/handling-websocket-events/
 
-const { helix, refreshToken, validateToken } = require('../twitch');
+const { helix, refreshToken, validateToken, getAppToken, forgetAppToken } = require('../twitch');
 const { loadToken, saveToken } = require('./tokenStore');
 const channelStore = require('./channelStore');
 const { handleChatMessage } = require('./chatCommands');
@@ -17,6 +18,9 @@ const { handleChatMessage } = require('./chatCommands');
 const EVENTSUB_URL = 'wss://eventsub.wss.twitch.tv/ws';
 const MAX_MESSAGES = 50; // Recent chat messages kept per channel, for the dashboard.
 const RECONNECT_DELAY_MS = 5000;
+// After Twitch refused to let the bot chat as a "chat bot" in a channel, wait this long
+// before trying again (in the meantime it chats the normal way).
+const APP_TOKEN_RETRY_MS = 10 * 60 * 1000;
 
 // The bot as a whole.
 //   stopped     turned off by an admin (or never started)
@@ -26,7 +30,8 @@ const RECONNECT_DELAY_MS = 5000;
 //   error       something went wrong; see lastError
 const state = { status: 'stopped', lastError: null };
 
-// Per channel id: { subscriptionId, error, messages }. subscriptionId set = reading its chat.
+// Per channel id: { subscriptionId, error, messages, sharedChatWarning, appTokenRetryAt }.
+// subscriptionId set = reading its chat.
 const channelState = new Map();
 
 let token = null; // The bot account's tokens (from data/bot-token.json).
@@ -52,7 +57,11 @@ function setStatus(status, lastError = null) {
 }
 
 function info(channelId) {
-  if (!channelState.has(channelId)) channelState.set(channelId, { subscriptionId: null, error: null, messages: [] });
+  if (!channelState.has(channelId)) {
+    channelState.set(channelId, {
+      subscriptionId: null, error: null, messages: [], sharedChatWarning: null, appTokenRetryAt: 0,
+    });
+  }
   return channelState.get(channelId);
 }
 
@@ -261,17 +270,27 @@ async function handleMessage(socket, message) {
 // ---------- Chat ----------
 
 async function onChatMessage(event) {
+  // During Shared Chat, Twitch also sends us the messages typed in the partner
+  // channels. source_broadcaster_user_id then says which channel it came from.
+  const source = event.source_broadcaster_user_id;
+  const fromPartner = Boolean(source) && source !== event.broadcaster_user_id;
+
   const { messages } = info(event.broadcaster_user_id);
   messages.push({
     id: event.message_id,
     user: event.chatter_user_name,
     text: event.message.text,
     time: new Date().toISOString(),
+    from: fromPartner ? event.source_broadcaster_user_login : null, // partner channel, or null
   });
   if (messages.length > MAX_MESSAGES) messages.shift();
 
   // Ignore the bot's own messages, so it never answers itself.
   if (event.chatter_user_id === token.botId) return;
+
+  // Replies only in our own chat: then a command typed in a partner's chat is not
+  // answered either (that viewer would never see the answer).
+  if (fromPartner && channelStore.getChannel(event.broadcaster_user_id)?.sharedChatOwnOnly !== false) return;
 
   // Commands (!ping, !command, custom commands): see ./chatCommands.js.
   // A failed reply is only logged: it should not stop the bot.
@@ -279,15 +298,53 @@ async function onChatMessage(event) {
     .catch((err) => console.error(`Bot: reply in #${event.broadcaster_user_login} failed:`, err.message));
 }
 
+// Sends a chat message with the app token (as a "chat bot"), only to the channel itself
+// during Shared Chat. Returns the Twitch response, or null when Twitch did not allow it.
+//
+// Twitch only allows this when the bot account has the user:bot permission (an admin
+// connected it after v0.5.0) and the bot is a moderator in the channel. If not, the
+// channel gets a warning on its dashboard, and we try again after APP_TOKEN_RETRY_MS.
+async function sayAsChatBot(entry, body) {
+  if (Date.now() < entry.appTokenRetryAt) return null;
+  const send = async () => helix(await getAppToken(), 'POST', '/chat/messages', { ...body, for_source_only: true });
+  let response = await send();
+  if (response.status === 401) { // The app token expired early: get a new one, try once more.
+    forgetAppToken();
+    response = await send();
+  }
+  // Refused (401/403: no permission; Twitch may also answer 400): use the normal way.
+  if (response.status >= 400 && response.status < 500) {
+    const reason = await response.text();
+    entry.appTokenRetryAt = Date.now() + APP_TOKEN_RETRY_MS;
+    entry.sharedChatWarning = 'During Shared Chat the bot\'s replies may also show in partner channels: '
+      + `Twitch did not let it chat as a chat bot (${response.status}). Make the bot a moderator in your `
+      + 'channel. If it already is, ask an admin to connect the bot account again.';
+    console.warn(`Bot: chatting as chat bot refused (${response.status} ${reason}); using the normal way.`);
+    return null;
+  }
+  entry.sharedChatWarning = null;
+  return response;
+}
+
 // Sends a chat message as the bot account, in one channel.
+//
+// Shared Chat (streamers sharing one chat): a message sent with the bot's own token
+// always shows in every channel of the session; Twitch offers no way to change that.
+// A message sent with the app token shows only in this channel (for_source_only).
+// So when the channel wants replies in its own chat only, we use the app token, and
+// fall back to the bot's own token when Twitch does not allow that.
 async function say(channelId, text) {
   if (state.status !== 'connected') throw userError('The bot is not connected.');
-  if (!channelState.get(channelId)?.subscriptionId) throw userError('The bot is not in this channel.');
-  const response = await api('POST', '/chat/messages', {
-    broadcaster_id: channelId,
-    sender_id: token.botId,
-    message: text,
+  const entry = channelState.get(channelId);
+  if (!entry?.subscriptionId) throw userError('The bot is not in this channel.');
+
+  const body = { broadcaster_id: channelId, sender_id: token.botId, message: text };
+  const ownOnly = channelStore.getChannel(channelId)?.sharedChatOwnOnly !== false;
+  const asChatBot = ownOnly && await sayAsChatBot(entry, body).catch((err) => {
+    console.warn(`Bot: chatting as chat bot failed (${err.message}); using the normal way.`);
+    return null;
   });
+  const response = asChatBot || await api('POST', '/chat/messages', body);
   if (!response.ok) throw new Error(`Sending failed: ${response.status} ${await response.text()}`);
   const { data } = await response.json();
   if (!data[0].is_sent) {
@@ -304,7 +361,20 @@ function channelStatus(channel) {
     displayName: channel.displayName,
     joined: Boolean(entry?.subscriptionId),
     error: entry?.error || null,
+    sharedChatOwnOnly: channel.sharedChatOwnOnly,
+    sharedChatWarning: channel.sharedChatOwnOnly ? entry?.sharedChatWarning || null : null,
   };
+}
+
+// Turns "replies only in my own chat during Shared Chat" on or off for one channel.
+// Turning it on (again) tries the chat bot way right away on the next message.
+function setSharedChatOwnOnly(channelId, ownOnly) {
+  channelStore.setSharedChatOwnOnly(channelId, ownOnly);
+  const entry = channelState.get(channelId);
+  if (entry) {
+    entry.appTokenRetryAt = 0;
+    entry.sharedChatWarning = null;
+  }
 }
 
 // What one user sees: the bot, and their own channel. Admins also see all channels.
@@ -326,4 +396,6 @@ function getStatus({ channelId, isAdmin }) {
 const isConnected = () => state.status === 'connected';
 const hasBotAccount = () => Boolean(loadToken());
 
-module.exports = { start, stop, joinChannel, leaveChannel, say, getStatus, isConnected, hasBotAccount };
+module.exports = {
+  start, stop, joinChannel, leaveChannel, setSharedChatOwnOnly, say, getStatus, isConnected, hasBotAccount,
+};

@@ -1,3 +1,47 @@
-<h1>KjeldBot</h1>
-<p>A Twitch chat bot for your channel. Add your own commands, here or right in your chat.</p>
-<p><a href="/auth/twitch">Log in with Twitch</a></p>
+<!-- The main page (/): what KjeldBot can do. The same page for everyone; the "action"
+     value is the button: "Log in with Twitch" or "Go to your dashboard" (src/pages.js). -->
+<section class="hero">
+  <h1>KjeldBot</h1>
+  <p class="hero__lead">A Twitch chat bot for your channel. Add it with one click, then make your own commands, on this site or right in your chat.</p>
+  <p class="actions">{{{action}}}</p>
+</section>
+
+<section class="section" aria-labelledby="features-title">
+  <h2 id="features-title">What KjeldBot can do</h2>
+  <ul class="features">
+    <li class="card feature">
+      <h3>Custom commands</h3>
+      <p>Make commands like <code>!discord</code> or <code>!socials</code> with your own text. Turn them off and on again without losing them.</p>
+    </li>
+    <li class="card feature">
+      <h3>Manage them from chat</h3>
+      <p>You and your moderators can use <code>!command add</code>, <code>edit</code>, <code>enable</code>, <code>disable</code> and <code>remove</code> without leaving the stream.</p>
+    </li>
+    <li class="card feature">
+      <h3>Text that fills itself in</h3>
+      <p>Use <code>{user}</code> for whoever typed the command, <code>{channel}</code> for your channel and <code>{count}</code> for how often it was used.</p>
+    </li>
+    <li class="card feature">
+      <h3>A list for your viewers</h3>
+      <p><code>!commands</code> posts a link to a page listing all commands of your channel, so viewers can always look them up.</p>
+    </li>
+    <li class="card feature">
+      <h3>Chat from the dashboard</h3>
+      <p>See the recent chat in your channel and say something as the bot, straight from this site.</p>
+    </li>
+    <li class="card feature">
+      <h3>No spam</h3>
+      <p>Every command has a short cooldown, so one viewer cannot flood your chat with it.</p>
+    </li>
+  </ul>
+</section>
+
+<section class="section" aria-labelledby="steps-title">
+  <h2 id="steps-title">How it works</h2>
+  <ol class="steps">
+    <li class="step"><strong>Log in with Twitch.</strong> KjeldBot only asks who you are; it gets no access to your account.</li>
+    <li class="step"><strong>Add the bot to your channel</strong> on your dashboard. It joins your chat right away.</li>
+    <li class="step"><strong>Make your commands</strong> on the Commands page, or with <code>!command add</code> in your chat.</li>
+  </ol>
+  <p class="muted">KjeldBot is invite-only for now: only accounts on the list can log in.</p>
+</section>

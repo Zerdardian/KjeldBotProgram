@@ -1,11 +1,13 @@
 // All pages of the website. Every page uses the shared layout (see src/layout.js) with
 // its own content from src/views/pages/.
 //
-//   /                     logged out: welcome. Logged in: the bot in your channel
+//   /                     main page: what KjeldBot can do (for everyone)
 //   /admin                bot admins: bot account, start/stop, all channels
-//   /<username>/          your profile
+//   /<username>/          your dashboard: the bot in your channel
+//   /<username>/profile   your Twitch profile
 //   /<username>/commands  your commands. For everyone else: a read-only list (public,
 //                         because !commands posts this link in chat)
+//   /<username>/commands/<name>  one of your commands: text, cooldown, who, keywords
 //   /<username>/chat      your chat, and saying something as the bot
 //   anything else         404 page; a crash shows the 500 page
 //
@@ -17,11 +19,19 @@ const { isAdmin } = require('./access');
 const { sendPage, sendError } = require('./layout');
 const { escapeHtml } = require('./renderView');
 const { findChannelByLogin } = require('./bot/channelStore');
-const { listCommands } = require('./bot/commandStore');
+const { listCommands, getCommand, normalizeName } = require('./bot/commandStore');
 
 // Twitch usernames: 4 to 25 letters, digits or underscores.
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{4,25}$/;
 const BROADCASTER_TYPES = { '': 'Regular', affiliate: 'Affiliate', partner: 'Partner' };
+
+// Who can use a command, for viewers: ['everyone'] -> "Everyone", ['vip'] -> "VIPs".
+const GROUP_NAMES = { subscriber: 'Subscribers', regular: 'Regulars', vip: 'VIPs', moderator: 'Moderators' };
+function whoCanUse(allowed) {
+  if (allowed.includes('everyone')) return 'Everyone';
+  if (allowed.length === 0) return 'Only the streamer';
+  return allowed.map((group) => GROUP_NAMES[group] || group).join(', ');
+}
 
 // Sends someone who is not logged in to the Twitch login, and back to `path` afterwards.
 function loginFirst(req, res, path) {
@@ -43,10 +53,13 @@ function ownPage(subpath, render) {
 }
 
 function setupPages(app) {
+  // The main page: what KjeldBot can do. The same for everyone, only the button differs.
   app.get('/', (req, res) => {
     const user = req.session.user;
-    if (!user) return sendPage(req, res, { title: 'Welcome', view: 'welcome' });
-    sendPage(req, res, { title: 'Dashboard', view: 'home', values: { displayName: user.displayName }, scripts: ['home'] });
+    const action = user
+      ? `<a class="button" href="/${escapeHtml(user.login)}/">Go to your dashboard</a>`
+      : '<a class="button" href="/auth/twitch">Log in with Twitch</a>';
+    sendPage(req, res, { title: 'KjeldBot', view: 'welcome', values: { action } });
   });
 
   // Keep /admin above the /:username routes: "admin" looks like a username too.
@@ -58,6 +71,15 @@ function setupPages(app) {
   });
 
   app.get('/:username', ownPage('', (req, res, user) => {
+    sendPage(req, res, {
+      title: 'Dashboard',
+      view: 'home',
+      values: { displayName: user.displayName },
+      scripts: ['home'],
+    });
+  }));
+
+  app.get('/:username/profile', ownPage('profile', (req, res, user) => {
     sendPage(req, res, {
       title: user.displayName,
       view: 'profile',
@@ -91,12 +113,13 @@ function setupPages(app) {
 
     const commands = listCommands(channel.id).filter((command) => command.enabled);
     const rows = commands.length
-      ? commands.map((c) => `<tr><td>!${escapeHtml(c.name)}</td><td>${escapeHtml(c.response)}</td></tr>`).join('\n    ')
-      : '<tr><td colspan="2">This channel has no commands yet.</td></tr>';
+      ? commands.map((c) => `<tr><td class="command-name">!${escapeHtml(c.name)}</td><td>${escapeHtml(c.response)}</td>`
+        + `<td>${escapeHtml(whoCanUse(c.allowed))}</td></tr>`).join('\n        ')
+      : '<tr><td colspan="3" class="muted">This channel has no commands yet.</td></tr>';
     // Not logged in: maybe it is the owner. Logged in as someone else: no edit link.
     const loginHint = user
       ? ''
-      : `<p>Is this your channel? <a href="/auth/twitch?returnTo=${encodeURIComponent(`/${channel.login}/commands`)}">Log in</a> to edit the commands.</p>`;
+      : `<p class="muted">Is this your channel? <a href="/auth/twitch?returnTo=${encodeURIComponent(`/${channel.login}/commands`)}">Log in</a> to edit the commands.</p>`;
 
     sendPage(req, res, {
       title: `${channel.displayName}'s commands`,
@@ -105,8 +128,32 @@ function setupPages(app) {
     });
   });
 
-  app.get('/:username/chat', ownPage('chat', (req, res) => {
-    sendPage(req, res, { title: 'Chat', view: 'chat', scripts: ['chat'] });
+  // One command's settings: text, on/off, cooldown, who can use it, keywords.
+  // The name is without "!": /<username>/commands/!discord goes on to .../discord.
+  app.get('/:username/commands/:name', (req, res, next) => {
+    const { username, name: rawName } = req.params;
+    if (rawName.startsWith('!')) {
+      return res.redirect(`/${encodeURIComponent(username.toLowerCase())}/commands/${encodeURIComponent(rawName.replace(/^!+/, ''))}`);
+    }
+    let name;
+    try {
+      name = normalizeName(rawName);
+    } catch {
+      return next(); // Not a possible command name: 404.
+    }
+    ownPage(`commands/${name}`, (req2, res2, user) => {
+      if (!getCommand(user.id, name)) return sendError(req2, res2, 404, `Command !${name} does not exist.`);
+      sendPage(req2, res2, {
+        title: `!${name}`,
+        view: 'command',
+        values: { name, login: user.login },
+        scripts: ['command'],
+      });
+    })(req, res, next);
+  });
+
+  app.get('/:username/chat', ownPage('chat', (req, res, user) => {
+    sendPage(req, res, { title: 'Chat', view: 'chat', values: { login: user.login }, scripts: ['chat'] });
   }));
 
   // 404: Express only gets here when no route above matched.

@@ -45,14 +45,33 @@ Restart the server after changing `.env`.
 
 | Page | What is there |
 | --- | --- |
-| `/` | Logged out: log in. Logged in: add or remove the bot in your channel |
+| `/` | main page for everyone: what KjeldBot can do, how it works, and a log in or "go to your dashboard" button |
+| `/<your name>/` | your dashboard: add or remove the bot in your channel |
 | `/<your name>/commands` | your channel's custom commands (read-only for everyone else) |
 | `/<your name>/chat` | recent chat in your channel, and saying something as the bot |
-| `/<your name>/` | your Twitch profile |
+| `/<your name>/profile` | your Twitch profile |
 | `/admin` | bot admins only: bot account, start/stop, all channels |
 
 Pages under `/<your name>/` are only visible to you, except the commands list: viewers
 see that one read-only (the bot links to it with `!commands`).
+
+## Styling
+
+The look of the site comes from three files in `src/public/css/`:
+
+| File | What is in it | Change it? |
+| --- | --- | --- |
+| `theme.css` | every color, font, size, spacing and corner radius, as variables; a dark version for dark mode | **yes: start here** |
+| `base.css` | page layout, text, focus outlines, accessibility helpers | rarely |
+| `components.css` | menu, cards, buttons, forms, tables, status labels, notices | when you want a building block to look different |
+
+Change a variable in `theme.css` (for example `--color-primary`) and the whole site follows.
+Your own extra rules can go at the bottom of `theme.css`. The pages are in
+`src/views/pages/`, the shared header and footer in `src/views/layout.html`.
+
+Useful classes: `card` (a block on a surface), `button` with `button--secondary`,
+`button--danger` or `button--small`, `table`, `status` (colored by its `data-status`),
+`muted` (grey small print), `visually-hidden` (only for screen readers).
 
 ## Bot setup
 
@@ -63,16 +82,34 @@ inside the dashboard server.
 
 1. Log in to the dashboard and go to **Admin** (`/admin`). Click **Connect bot account**.
 2. On Twitch, log in as the bot's account (use "Not you?" to switch from your own account).
-   Twitch asks to allow reading and sending chat messages.
+   Twitch asks to allow reading and sending chat messages, and to chat as a chat bot.
 
 The bot then starts by itself. Admins can stop and start it, and see every channel it is in.
+
+> Connected the bot account before v0.5.0? Click **Connect bot account** once more: the
+> Shared Chat setting needs the new "chat as a chat bot" permission (`user:bot`).
 
 **Every streamer:**
 
 1. Log in to the dashboard with your own Twitch account.
 2. Click **Add the bot to my channel**. You can only add it to your own channel.
-3. Optional but recommended: type `/mod <botname>` in your chat, so the bot can always chat.
+3. Recommended: type `/mod <botname>` in your chat, so the bot can always chat (and the
+   Shared Chat setting below works).
 4. Type `!ping` in your chat: the bot answers `Pong!`.
+
+### Shared Chat
+
+When streamers share their chat, Twitch normally shows the bot's replies in every channel
+of the session. On your dashboard, **Only show the bot's replies in my own chat** (on by
+default) keeps them in your chat only, and makes the bot ignore commands typed in your
+partners' chats.
+
+How: the bot then sends as a *chat bot* (with the app's own token), which Twitch lets
+keep a message in one channel. Twitch only allows that when the bot account has the
+`user:bot` permission and the bot is a moderator in your channel. If Twitch refuses, the
+bot still answers the normal way (in every shared channel) and your dashboard shows a
+warning; it tries again after 10 minutes. Messages sent as a chat bot get Twitch's
+"Chat Bot" badge.
 
 ## Custom commands
 
@@ -85,10 +122,26 @@ Every channel has its own commands. Manage them on the **Commands** page
 | `!command edit <name> <text>` | changes the text |
 | `!command disable <name>` / `enable <name>` | turns it off / on |
 | `!command remove <name>` | deletes it |
+| `!regular add <name>` / `remove <name>` | adds or removes a regular (see below) |
 
-Anyone can then use `!name`. In the text, `{user}` (who used it), `{channel}` and
-`{count}` (how often it was used) are filled in. Each command answers at most once per
-5 seconds. Built-in, and not available as names: `!ping`, `!command`, `!commands`.
+In the text, `{user}` (who used it), `{channel}` and `{count}` (how often it was used)
+are filled in. Names are letters, numbers and `_`; the `!` is not part of the name.
+Built-in, and not available as names: `!ping`, `!command`, `!commands`, `!regular`.
+
+**More settings per command:** click **Edit** on the Commands page, or go to
+`/<your name>/commands/<name>` (without `!`, e.g. `/yourname/commands/discord`):
+
+| Setting | What it does |
+| --- | --- |
+| Text | what the bot says |
+| On | off: the bot ignores the command, but keeps it |
+| Cooldown | seconds before it answers again in your chat (default 5, 0 = none, at most 3600) |
+| Who can use it | everyone, or only some of: subscribers, regulars, VIPs, moderators. You (the streamer) can always use your own commands; no group ticked = only you |
+| Keywords | words that also trigger it without `!`, as whole words: `discord` answers "what is your Discord?" too (at most 10) |
+
+**Regulars** are viewers you mark yourself (Twitch has no such group). Add them at the
+bottom of the Commands page, or let a moderator use `!regular add <name>` in chat. They
+are saved by Twitch name: if a regular renames their account, add them again.
 
 `!commands` posts a link to `/<channel>/commands`. There, everyone (no login needed) sees
 a read-only list of the channel's commands that are on; only the channel owner, logged
@@ -99,7 +152,7 @@ online).
 ## Database
 
 Everything is saved in one SQLite database: `data/kjeldbot.db` (ignored by git). Tables:
-`channels` (where the bot is), `commands` (custom commands), `bot_account` (the bot's
+`channels` (where the bot is), `commands` (custom commands), `regulars`, `bot_account` (the bot's
 Twitch tokens) and `sessions` (dashboard logins, so a restart does not log you out).
 
 The bot's tokens are encrypted (AES-256-GCM) with `TOKEN_ENCRYPTION_KEY` from `.env`, so
@@ -143,12 +196,17 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | `GET /api/me` | yes | the Twitch account you are logged in with |
 | `GET /api/bot` | yes | bot status, and the bot in your own channel (admins: all channels) |
 | `POST /api/bot/channel` | yes | adds the bot to your own channel |
+| `PUT /api/bot/channel` | yes | settings for your channel: `{ "sharedChatOwnOnly": true }` or `false` |
 | `DELETE /api/bot/channel` | yes | removes the bot from your own channel |
 | `POST /api/bot/say` | yes | sends `{"message": "..."}` as the bot in your own channel |
 | `GET /api/commands` | yes | the custom commands of your channel |
 | `POST /api/commands` | yes | adds `{"name": "discord", "response": "..."}` |
-| `PUT /api/commands/<name>` | yes | changes `{"response": "..."}` and/or `{"enabled": false}` |
+| `GET /api/commands/<name>` | yes | one command, with all its settings |
+| `PUT /api/commands/<name>` | yes | changes any of `response`, `enabled`, `cooldown` (seconds), `allowed` (e.g. `["everyone"]` or `["moderator","vip"]`), `keywords` (list) |
 | `DELETE /api/commands/<name>` | yes | removes a command |
+| `GET /api/regulars` | yes | the regulars of your channel |
+| `POST /api/regulars` | yes | adds `{"login": "someviewer"}` |
+| `DELETE /api/regulars/<name>` | yes | removes a regular |
 | `POST /api/bot/start` | admin | turns the bot on |
 | `POST /api/bot/stop` | admin | turns the bot off in every channel |
 

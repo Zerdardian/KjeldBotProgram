@@ -11,23 +11,43 @@ const STATUS_LABELS = {
   connected: 'Online',
   error: 'Error',
 };
-const statusLabel = (status) => STATUS_LABELS[status] || status;
 
-// What the bot is doing in one channel.
-function channelState(channel) {
-  if (channel.joined) return 'reading chat';
-  if (channel.error) return `problem: ${channel.error}`;
-  return 'waiting for the bot to connect';
+// Shows a status in an element with class="status". data-status picks the color
+// in components.css (green for connected, red for error, ...).
+function setStatus(element, status, label = STATUS_LABELS[status] || status) {
+  element.textContent = label;
+  element.dataset.status = status;
 }
 
-// Fills a <ul> with one <li> per text, or one <li> with emptyText if there are none.
-function listItems(list, texts, emptyText) {
-  const items = (texts.length ? texts : [emptyText]).map((text) => {
-    const item = document.createElement('li');
-    item.textContent = text;
-    return item;
+// What the bot is doing in one channel: { status, label } for setStatus().
+function channelState(channel) {
+  if (channel.joined) return { status: 'joined', label: 'reading chat' };
+  if (channel.error) return { status: 'problem', label: `problem: ${channel.error}` };
+  return { status: 'waiting', label: 'waiting for the bot to connect' };
+}
+
+// Fills a <ul> with one <li> per item, or one <li> with emptyText if there are none.
+// An item is a text, or an element that is put in the <li> as it is.
+function listItems(list, items, emptyText) {
+  const lis = (items.length ? items : [emptyText]).map((item) => {
+    const li = document.createElement('li');
+    if (typeof item === 'string') li.textContent = item;
+    else li.append(item);
+    return li;
   });
-  list.replaceChildren(...items);
+  list.replaceChildren(...lis);
+}
+
+// Shows a short message at the bottom of the page, e.g. "Command added".
+// type: 'success' or 'error'. It disappears by itself after a few seconds.
+let noticeTimer;
+function showNotice(message, type = 'success') {
+  const notice = $('notice');
+  notice.textContent = message;
+  notice.classList.toggle('notice--error', type === 'error');
+  notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice.hidden = true; }, type === 'error' ? 8000 : 4000);
 }
 
 // GET /api/bot: the bot's status as you may see it. null if it failed.
@@ -36,9 +56,9 @@ async function fetchBot() {
   return response.ok ? response.json() : null;
 }
 
-// Sends a request to the API. Shows the error message if something goes wrong.
-// Returns true when it worked.
-async function send(method, path, body = {}) {
+// Sends a request to the API. Shows the error as a notice if something goes wrong,
+// or successMessage (if given) when it worked. Returns true when it worked.
+async function send(method, path, body = {}, successMessage) {
   const response = await fetch(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -46,7 +66,9 @@ async function send(method, path, body = {}) {
   });
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    alert(result.error || 'Something went wrong.');
+    showNotice(result.error || 'Something went wrong.', 'error');
+  } else if (successMessage) {
+    showNotice(successMessage);
   }
   return response.ok;
 }

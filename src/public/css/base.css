@@ -1,0 +1,151 @@
+/* ==========================================================================
+   base.css: the foundation. Page layout, text and accessibility.
+   Colors, fonts and sizes come from theme.css: change them there.
+   ========================================================================== */
+
+/* ---------- Reset: make browsers behave the same ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box; /* width includes padding and border */
+}
+
+body,
+h1, h2, h3, p, ul, ol, dl, dd, figure {
+  margin: 0;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+input, button, select, textarea {
+  font: inherit; /* form fields use the site font, not the browser's */
+  color: inherit;
+}
+
+/* Elements with the hidden attribute stay hidden, even if a class says otherwise. */
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Page ---------- */
+html {
+  color-scheme: light dark; /* scrollbars and form fields follow dark mode */
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+}
+
+/* Header, content and footer share the same maximum width. */
+.site-header__inner,
+.site-main,
+.site-footer {
+  width: 100%;
+  max-width: var(--page-width);
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+}
+
+.site-main {
+  flex: 1; /* pushes the footer to the bottom on short pages */
+  padding-block: var(--space-6);
+}
+
+/* Space between the blocks inside the content. */
+.site-main > * + * {
+  margin-top: var(--space-5);
+}
+
+.site-footer {
+  padding-block: var(--space-5);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+/* ---------- Text ---------- */
+h1, h2, h3 {
+  font-family: var(--font-heading);
+  line-height: 1.2;
+}
+
+h1 { font-size: 2rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.1rem; }
+
+/* Space between text blocks (inside cards, for example). */
+:where(h1, h2, h3, p, ul, ol, dl, form, table, .table-wrap) + :where(h1, h2, h3, p, ul, ol, dl, form, table, .table-wrap, div) {
+  margin-top: var(--space-3);
+}
+
+a {
+  color: var(--color-primary);
+}
+
+a:hover {
+  color: var(--color-primary-hover);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: calc(var(--radius) / 2);
+  background: var(--color-surface-alt);
+}
+
+/* ---------- Accessibility ---------- */
+
+/* A clear outline for keyboard users (not shown on mouse clicks). */
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Hidden on screen, but read by screen readers (for labels, for example). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* "Skip to content": the first thing keyboard users reach; visible only when focused. */
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -100px;
+  z-index: 10;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.skip-link:focus {
+  top: var(--space-2);
+}
+
+/* Less movement for people who asked their system for it. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---------- Small helpers ---------- */
+.muted {
+  color: var(--color-text-muted);
+}

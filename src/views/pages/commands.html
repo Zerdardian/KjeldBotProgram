@@ -1,24 +1,59 @@
 <h1>Commands in your channel</h1>
-<p>
-  Anyone in your chat can use these. You and your moderators can also manage them in chat:
-  <code>!command add|edit &lt;name&gt; &lt;text&gt;</code> and
-  <code>!command enable|disable|remove &lt;name&gt;</code>.
-  In the text, <code>{user}</code>, <code>{channel}</code> and <code>{count}</code> are filled in.
-</p>
-<p>
-  Viewers who type <code>!commands</code> get a link to this page. They see a read-only list
-  with only the commands that are on.
-</p>
 
-<form id="command-add">
-  <input name="name" placeholder="name, e.g. discord" maxlength="26" required autocomplete="off">
-  <input name="response" placeholder="What the bot says" maxlength="500" required autocomplete="off" size="50">
-  <button type="submit">Add command</button>
-</form>
+<section class="card">
+  <h2>Add a command</h2>
+  <form id="command-add" class="form-row">
+    <div class="field">
+      <label for="command-name">Name</label>
+      <div class="input-prefix">
+        <span aria-hidden="true">!</span>
+        <input id="command-name" name="name" placeholder="discord" maxlength="25" required autocomplete="off"
+               pattern="[A-Za-z0-9_]{1,25}" title="Letters, numbers and _ only (no ! and no spaces)">
+      </div>
+    </div>
+    <div class="field field--grow">
+      <label for="command-response">What the bot says</label>
+      <input id="command-response" name="response" placeholder="Join us on Discord: ..." maxlength="500" required autocomplete="off">
+    </div>
+    <button type="submit">Add command</button>
+  </form>
+  <p class="muted">
+    In the text, <code>{user}</code>, <code>{channel}</code> and <code>{count}</code> are filled in.
+    Click <strong>Edit</strong> for the cooldown, who can use it and keywords.
+    You and your moderators can also manage commands in chat:
+    <code>!command add|edit &lt;name&gt; &lt;text&gt;</code> and
+    <code>!command enable|disable|remove &lt;name&gt;</code>.
+  </p>
+</section>
 
-<table>
-  <thead>
-    <tr><th>Command</th><th>Text</th><th>Used</th><th>On</th><th></th></tr>
-  </thead>
-  <tbody id="command-list"></tbody>
-</table>
+<section class="card">
+  <h2>Your commands</h2>
+  <p class="muted">
+    Viewers who type <code>!commands</code> get a link to this page. They see a read-only list
+    with only the commands that are on.
+  </p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Command</th><th>Text</th><th>Who</th><th>Used</th><th>On</th><th><span class="visually-hidden">Actions</span></th></tr>
+      </thead>
+      <tbody id="command-list"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="regulars" class="card">
+  <h2>Regulars</h2>
+  <p class="muted">
+    Viewers you mark as regular. A command can be limited to them (Edit, then "Who can use it").
+    Your moderators can also use <code>!regular add|remove &lt;name&gt;</code> in chat.
+  </p>
+  <form id="regular-add" class="form-row">
+    <div class="field">
+      <label for="regular-login">Twitch name</label>
+      <input id="regular-login" name="login" maxlength="26" required autocomplete="off" placeholder="someviewer">
+    </div>
+    <button type="submit">Add regular</button>
+  </form>
+  <ul id="regular-list" class="list"></ul>
+</section>

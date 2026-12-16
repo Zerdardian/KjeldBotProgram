@@ -55,3 +55,30 @@ test('recordUse counts uses', () => {
   assert.equal(store.recordUse(CHANNEL, 'discord'), 2);
   assert.equal(store.getCommand(CHANNEL, 'discord').useCount, 2);
 });
+
+test('settings: cooldown, who can use it and keywords are checked and cleaned up', () => {
+  store.addCommand(CHANNEL, 'settings', 'x', 'x');
+  const fresh = store.getCommand(CHANNEL, 'settings');
+  assert.deepEqual([fresh.cooldown, fresh.allowed, fresh.keywords], [5, ['everyone'], []]);
+
+  const changed = store.updateCommand(CHANNEL, 'settings', {
+    cooldown: 60,
+    allowed: ['moderator', 'vip', 'moderator'],
+    keywords: ['  Discord ', 'discord', '', 'Join  Us'],
+  });
+  assert.equal(changed.cooldown, 60);
+  assert.deepEqual(changed.allowed, ['vip', 'moderator']);
+  assert.deepEqual(changed.keywords, ['discord', 'join us']);
+  assert.deepEqual(store.updateCommand(CHANNEL, 'settings', { allowed: ['vip', 'everyone'] }).allowed, ['everyone']);
+
+  assert.throws(() => store.updateCommand(CHANNEL, 'settings', { cooldown: -1 }), /cooldown/);
+  assert.throws(() => store.updateCommand(CHANNEL, 'settings', { cooldown: 1.5 }), /cooldown/);
+  assert.throws(() => store.updateCommand(CHANNEL, 'settings', { allowed: ['admins'] }), /Unknown group/);
+  assert.throws(() => store.updateCommand(CHANNEL, 'settings', { keywords: ['!discord'] }), /without "!"/);
+  assert.throws(() => store.updateCommand(CHANNEL, 'settings', { keywords: Array.from({ length: 11 }, (_, i) => `k${i}`) }), /At most 10/);
+  assert.throws(() => store.updateCommand(CHANNEL, 'settings', {}), /Nothing to change/);
+
+  // One bad value: nothing is changed, not even the good values next to it.
+  assert.throws(() => store.updateCommand(CHANNEL, 'settings', { response: 'new', cooldown: 99999 }), /cooldown/);
+  assert.equal(store.getCommand(CHANNEL, 'settings').response, 'x');
+});

@@ -1,0 +1,79 @@
+/* ==========================================================================
+   theme.css: YOUR styling starts here.
+
+   Every color, font, size and spacing on the site comes from the variables
+   below. Change a value here and the whole site follows. You rarely need to
+   touch base.css or components.css for the look of the site.
+
+   Order the browser loads: theme.css -> base.css -> components.css.
+   Add your own extra rules at the bottom of this file (or in a new file that
+   you link after components.css in src/views/layout.html).
+   ========================================================================== */
+
+:root {
+  /* ---------- Colors ---------- */
+  --color-background: #f6f6f8;   /* page background */
+  --color-surface: #ffffff;      /* cards, header, tables */
+  --color-surface-alt: #f0f0f4;  /* table headers, hover, code */
+  --color-text: #1d1d22;
+  --color-text-muted: #66666f;   /* small print, hints */
+  --color-border: #dedee5;
+
+  --color-primary: #6b47dc;      /* buttons, links, active menu item */
+  --color-primary-hover: #5835c4;
+  --color-on-primary: #ffffff;   /* text on top of the primary color */
+
+  --color-success: #1f8a4c;      /* "Online", "reading chat" */
+  --color-warning: #a86400;      /* "Connecting...", "waiting" */
+  --color-danger: #c42b2b;       /* errors, "Remove" buttons */
+  --color-neutral: #66666f;      /* "Stopped" */
+
+  /* ---------- Fonts ---------- */
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --font-size: 1rem;             /* 1rem = the browser's default, usually 16px */
+  --line-height: 1.55;
+
+  /* ---------- Spacing (used for margins, padding and gaps) ---------- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+
+  /* ---------- Shapes ---------- */
+  --radius: 8px;                 /* rounded corners; 0 for square */
+  --border-width: 1px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 4%);
+
+  /* ---------- Layout ---------- */
+  --page-width: 960px;           /* maximum width of the content */
+}
+
+/* Dark mode: used automatically when the computer or phone is set to dark.
+   Remove this block if you only want a light site. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #141418;
+    --color-surface: #1e1e24;
+    --color-surface-alt: #282830;
+    --color-text: #ececf1;
+    --color-text-muted: #a2a2ad;
+    --color-border: #34343d;
+
+    --color-primary: #9b7bff;
+    --color-primary-hover: #b49bff;
+    --color-on-primary: #14141a;
+
+    --color-success: #4cc97f;
+    --color-warning: #e0a13a;
+    --color-danger: #ff6b6b;
+    --color-neutral: #a2a2ad;
+
+    --shadow: none;
+  }
+}
+
+/* ---------- Your own rules ---------- */

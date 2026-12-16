@@ -1,12 +1,16 @@
-<img src="{{profileImageUrl}}" alt="" width="100" height="100">
-<h1>{{displayName}}</h1>
-<dl>
-  <dt>Twitch name</dt>
-  <dd><a href="https://www.twitch.tv/{{login}}">twitch.tv/{{login}}</a></dd>
-  <dt>Bio</dt>
-  <dd>{{description}}</dd>
-  <dt>Broadcaster type</dt>
-  <dd>{{broadcasterType}}</dd>
-  <dt>Account created</dt>
-  <dd>{{createdAt}}</dd>
-</dl>
+<section class="card profile">
+  <img class="profile__avatar" src="{{profileImageUrl}}" alt="" width="100" height="100">
+  <div>
+    <h1>{{displayName}}</h1>
+    <dl class="details">
+      <dt>Twitch name</dt>
+      <dd><a href="https://www.twitch.tv/{{login}}">twitch.tv/{{login}}</a></dd>
+      <dt>Bio</dt>
+      <dd>{{description}}</dd>
+      <dt>Broadcaster type</dt>
+      <dd>{{broadcasterType}}</dd>
+      <dt>Account created</dt>
+      <dd>{{createdAt}}</dd>
+    </dl>
+  </div>
+</section>

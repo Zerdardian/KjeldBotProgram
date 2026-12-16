@@ -71,3 +71,67 @@ test('!commands links to the channel commands page on PUBLIC_URL', async () => {
     ['@Theviewer Commands for this channel: https://bot.example.com/streamer_a/commands'],
   );
 });
+
+// ---------- Command settings: who can use it, cooldown, keywords, regulars ----------
+const store = require('../src/bot/commandStore');
+const regulars = require('../src/bot/regularStore');
+BADGES.sub = [{ set_id: 'subscriber' }];
+BADGES.regular_joe = [];
+
+test('who can use it: groups, regulars, and the streamer always', async () => {
+  store.addCommand('100', 'modsonly', 'Secret for mods', 'x');
+  store.updateCommand('100', 'modsonly', { allowed: ['moderator', 'regular'], cooldown: 0 });
+  assert.deepEqual(await chat('viewer', '!modsonly'), []);
+  assert.deepEqual(await chat('vip', '!modsonly'), []);
+  assert.deepEqual(await chat('mod', '!modsonly'), ['Secret for mods']);
+  assert.deepEqual(await chat('streamer', '!modsonly'), ['Secret for mods']);
+  assert.deepEqual(await chat('regular_joe', '!modsonly'), [], 'not a regular yet');
+  regulars.addRegular('100', 'Regular_Joe', 'x');
+  assert.deepEqual(await chat('regular_joe', '!modsonly'), ['Secret for mods']);
+
+  store.updateCommand('100', 'modsonly', { allowed: ['subscriber'] });
+  assert.deepEqual(await chat('sub', '!modsonly'), ['Secret for mods']);
+  assert.deepEqual(await chat('mod', '!modsonly'), [], 'mods are not in the list anymore');
+
+  store.updateCommand('100', 'modsonly', { allowed: [] });
+  assert.deepEqual(await chat('mod', '!modsonly'), []);
+  assert.deepEqual(await chat('streamer', '!modsonly'), ['Secret for mods']);
+});
+
+test('each command has its own cooldown; 0 means none', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 5_000_000 });
+  store.addCommand('100', 'slow', 'Slow', 'x');
+  store.updateCommand('100', 'slow', { cooldown: 30 });
+  assert.deepEqual(await chat('viewer', '!slow'), ['Slow']);
+  t.mock.timers.tick(29_000);
+  assert.deepEqual(await chat('viewer', '!slow'), []);
+  t.mock.timers.tick(1_001);
+  assert.deepEqual(await chat('viewer', '!slow'), ['Slow']);
+
+  store.addCommand('100', 'fast', 'Fast', 'x');
+  store.updateCommand('100', 'fast', { cooldown: 0 });
+  assert.deepEqual([...await chat('viewer', '!fast'), ...await chat('viewer', '!fast')], ['Fast', 'Fast']);
+});
+
+test('keywords trigger a command without "!", as whole words', async () => {
+  store.addCommand('100', 'socials', 'Find me everywhere, {user}', 'x');
+  store.updateCommand('100', 'socials', { keywords: ['Twitter', 'social media'], cooldown: 0 });
+  assert.deepEqual(await chat('viewer', 'what is your twitter?'), ['Find me everywhere, Theviewer']);
+  assert.deepEqual(await chat('viewer', 'Are you on   SOCIAL media'), ['Find me everywhere, Theviewer']);
+  assert.deepEqual(await chat('viewer', 'twittering away'), [], 'not a whole word');
+  assert.deepEqual(await chat('viewer', 'hello there'), []);
+
+  store.updateCommand('100', 'socials', { allowed: ['moderator'] });
+  assert.deepEqual(await chat('viewer', 'twitter?'), [], 'keywords follow "who can use it"');
+  store.setEnabled('100', 'socials', false);
+  assert.deepEqual(await chat('mod', 'twitter?'), [], 'off is off');
+});
+
+test('!regular add|remove: broadcaster and mods only', async () => {
+  assert.deepEqual(await chat('viewer', '!regular add someone'), []);
+  assert.deepEqual(await chat('mod', '!regular add @Some_Viewer'), ['@Themod some_viewer is now a regular.']);
+  assert.match((await chat('mod', '!regular add some_viewer'))[0], /already a regular/);
+  assert.deepEqual(await chat('streamer', '!regular remove some_viewer'), ['@StreamerA some_viewer is no longer a regular.']);
+  assert.match((await chat('mod', '!regular remove some_viewer'))[0], /not a regular/);
+  assert.match((await chat('mod', '!regular'))[0], /Usage/);
+});

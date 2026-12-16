@@ -1,21 +1,23 @@
 <h1>Bot admin</h1>
-<p>Status: <strong id="admin-status">-</strong> <span id="admin-error"></span></p>
+<p>Bot: <span id="admin-status" class="status">-</span> <span id="admin-error" class="muted"></span></p>
 
-<section>
+<section class="card">
   <h2>Bot account</h2>
   <p>Bot account: <strong id="admin-account">not connected</strong></p>
-  <p><a href="/auth/bot" id="admin-connect">Connect bot account</a></p>
-  <p>Log in on Twitch as the bot's account (use "Not you?" to switch accounts).</p>
-  <form method="post" action="/auth/bot/disconnect" id="admin-disconnect">
-    <button type="submit">Disconnect bot account</button>
-  </form>
-  <p>
+  <p class="muted">Connecting: log in on Twitch as the bot's account (use "Not you?" to switch accounts).</p>
+  <div class="actions">
+    <a href="/auth/bot" id="admin-connect" class="button button--secondary">Connect bot account</a>
+    <form method="post" action="/auth/bot/disconnect" id="admin-disconnect">
+      <button type="submit" class="button--danger">Disconnect bot account</button>
+    </form>
+  </div>
+  <div class="actions">
     <button type="button" id="admin-start">Start bot</button>
-    <button type="button" id="admin-stop">Stop bot</button>
-  </p>
+    <button type="button" id="admin-stop" class="button--danger">Stop bot</button>
+  </div>
 </section>
 
-<section>
+<section class="card">
   <h2>Channels</h2>
-  <ul id="admin-channels"></ul>
+  <ul id="admin-channels" class="list"></ul>
 </section>

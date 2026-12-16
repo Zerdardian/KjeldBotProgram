@@ -1,16 +1,23 @@
 <h1>Chat in your channel</h1>
-<p>Bot status: <strong id="bot-status">loading...</strong></p>
+<p>Bot: <span id="bot-status" class="status">loading...</span></p>
 
-<p id="chat-off" hidden>The bot is not in your channel. <a href="/">Add it on the dashboard</a> to see your chat here.</p>
+<p id="chat-off" class="card" hidden>The bot is not in your channel. <a href="/{{login}}/">Add it on your dashboard</a> to see your chat here.</p>
 
 <div id="chat-on" hidden>
-  <p>The bot in your channel: <strong id="channel-state">-</strong></p>
+  <section class="card">
+    <h2>Say something as the bot</h2>
+    <p>In your channel: <span id="channel-state" class="status">-</span></p>
+    <form id="bot-say" class="form-row">
+      <div class="field field--grow">
+        <label for="say-message">Message</label>
+        <input id="say-message" name="message" maxlength="500" autocomplete="off" required>
+      </div>
+      <button type="submit">Send</button>
+    </form>
+  </section>
 
-  <form id="bot-say">
-    <input name="message" maxlength="500" placeholder="Say something as the bot" autocomplete="off" size="50">
-    <button type="submit">Send</button>
-  </form>
-
-  <h2>Recent chat</h2>
-  <ul id="bot-messages"></ul>
+  <section class="card">
+    <h2>Recent chat</h2>
+    <ul id="bot-messages" class="list chat-log"></ul>
+  </section>
 </div>

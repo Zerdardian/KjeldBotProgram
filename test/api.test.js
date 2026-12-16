@@ -1,4 +1,4 @@
-const { startApp } = require('./helpers');
+const { startApp, users } = require('./helpers');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { apiRouter } = require('../src/api');
@@ -48,6 +48,21 @@ test('commands: removing one that does not exist is a 404', async () => {
   assert.equal((await app.request('/api/commands/socials', { as: 'normal', method: 'DELETE' })).status, 404);
 });
 
+test('Shared Chat setting: only for your own channel, once the bot is in it', async () => {
+  const put = (as, body) => app.request('/api/bot/channel', { as, method: 'PUT', body });
+  assert.equal((await put('normal', { sharedChatOwnOnly: false })).status, 404); // Bot not in it yet.
+
+  require('../src/bot/channelStore').addChannel(users.normal);
+  assert.equal((await put('normal', { sharedChatOwnOnly: 'no' })).status, 400);
+  const res = await json(await put('normal', { sharedChatOwnOnly: false }));
+  assert.equal(res.status, 200);
+  assert.equal(res.body.myChannel.sharedChatOwnOnly, false);
+
+  assert.equal((await put('other', { sharedChatOwnOnly: false })).status, 404); // Not their channel.
+  const theirs = await json(await app.request('/api/bot', { as: 'normal' }));
+  assert.equal(theirs.body.myChannel.sharedChatOwnOnly, false);
+});
+
 test('bot start/stop are for admins only', async () => {
   assert.equal((await app.request('/api/bot/start', { as: 'normal', method: 'POST' })).status, 403);
   assert.equal((await app.request('/api/bot/stop', { as: 'normal', method: 'POST' })).status, 403);
@@ -64,4 +79,38 @@ test('unknown API addresses and broken JSON get JSON errors', async () => {
     as: 'normal', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: undefined,
   });
   assert.ok(broken.status < 500);
+});
+
+test('commands: one command with all its settings, and changing them', async () => {
+  await app.request('/api/commands', { as: 'normal', method: 'POST', body: { name: 'discord', response: 'Join!' } });
+  let res = await json(await app.request('/api/commands/discord', { as: 'normal' }));
+  assert.deepEqual([res.body.command.cooldown, res.body.command.allowed], [5, ['everyone']]);
+
+  res = await json(await app.request('/api/commands/discord', {
+    as: 'normal', method: 'PUT', body: { cooldown: 30, allowed: ['regular'], keywords: ['Discord'] },
+  }));
+  assert.equal(res.status, 200);
+  assert.deepEqual([res.body.command.cooldown, res.body.command.allowed, res.body.command.keywords], [30, ['regular'], ['discord']]);
+
+  res = await json(await app.request('/api/commands/discord', { as: 'normal', method: 'PUT', body: { cooldown: 'soon' } }));
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /cooldown/);
+
+  assert.equal((await app.request('/api/commands/discord', { as: 'other' })).status, 404);
+  assert.equal((await app.request('/api/commands/nothere', { as: 'normal' })).status, 404);
+});
+
+test('regulars: add, list and remove, per channel', async () => {
+  let res = await json(await app.request('/api/regulars', { as: 'normal', method: 'POST', body: { login: '@Some_Viewer' } }));
+  assert.deepEqual([res.status, res.body.login], [201, 'some_viewer']);
+  assert.equal((await app.request('/api/regulars', { as: 'normal', method: 'POST', body: { login: 'some_viewer' } })).status, 400);
+  assert.equal((await app.request('/api/regulars', { as: 'normal', method: 'POST', body: { login: 'not a name!' } })).status, 400);
+
+  res = await json(await app.request('/api/regulars', { as: 'normal' }));
+  assert.deepEqual(res.body.regulars.map((r) => r.login), ['some_viewer']);
+  res = await json(await app.request('/api/regulars', { as: 'other' }));
+  assert.deepEqual(res.body.regulars, []);
+
+  assert.equal((await app.request('/api/regulars/some_viewer', { as: 'other', method: 'DELETE' })).status, 404);
+  assert.equal((await app.request('/api/regulars/some_viewer', { as: 'normal', method: 'DELETE' })).status, 200);
 });

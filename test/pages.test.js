@@ -28,17 +28,38 @@ test.after(() => app.close());
 
 const h1 = (html) => (html.match(/<h1>(.*?)<\/h1>/) || [])[1];
 
-test('home page: welcome when logged out, dashboard when logged in', async () => {
-  assert.equal(h1(await (await app.request('/')).text()), 'KjeldBot');
-  const html = await (await app.request('/', { as: 'normal' })).text();
+test('/: the main page for everyone, with a login or dashboard button', async () => {
+  const loggedOut = await (await app.request('/')).text();
+  assert.equal(h1(loggedOut), 'KjeldBot');
+  assert.match(loggedOut, /What KjeldBot can do/);
+  assert.match(loggedOut, /<a class="button" href="\/auth\/twitch">Log in with Twitch<\/a>/);
+
+  const res = await app.request('/', { as: 'normal' });
+  assert.equal(res.status, 200);
+  const loggedIn = await res.text();
+  assert.match(loggedIn, /What KjeldBot can do/);
+  assert.match(loggedIn, /<a class="button" href="\/normal_user\/">Go to your dashboard<\/a>/);
+});
+
+test('/<username>/ is your dashboard', async () => {
+  const html = await (await app.request('/normal_user/', { as: 'normal' })).text();
   assert.equal(h1(html), 'Welcome, Normal_User');
   assert.match(html, /KjeldBot v9\.9\.9/);
   assert.match(html, /\/js\/home\.js/);
 });
 
-test('menu shows Admin only to admins', async () => {
-  assert.doesNotMatch(await (await app.request('/', { as: 'normal' })).text(), /href="\/admin"/);
-  assert.match(await (await app.request('/', { as: 'admin' })).text(), /href="\/admin"/);
+test('/<username>/profile is your profile', async () => {
+  const html = await (await app.request('/normal_user/profile', { as: 'normal' })).text();
+  assert.equal(h1(html), 'Normal_User');
+  assert.match(html, /twitch\.tv\/normal_user/);
+});
+
+test('menu shows Admin only to admins, and marks the current page', async () => {
+  assert.doesNotMatch(await (await app.request('/normal_user/', { as: 'normal' })).text(), /href="\/admin"/);
+  assert.match(await (await app.request('/the_admin/', { as: 'admin' })).text(), /href="\/admin"/);
+  const html = await (await app.request('/Normal_User/Commands/', { as: 'normal' })).text();
+  assert.match(html, /<a href="\/normal_user\/commands" aria-current="page">Commands<\/a>/);
+  assert.equal((html.match(/aria-current/g) || []).length, 1);
 });
 
 test('/admin: admins only (403), logged out goes to login', async () => {
@@ -56,6 +77,7 @@ test('own pages work; other people\'s private pages are 404', async () => {
   assert.equal((await app.request('/Normal_User/', { as: 'normal' })).status, 200);
   assert.equal((await app.request('/normal_user/chat', { as: 'other' })).status, 404);
   assert.equal((await app.request('/normal_user/', { as: 'other' })).status, 404);
+  assert.equal((await app.request('/normal_user/profile', { as: 'other' })).status, 404);
   assert.equal((await app.request('/normal_user/chat')).status, 302);
 });
 
@@ -112,4 +134,32 @@ test('error pages: 400, 404 and 500 without leaking details', async () => {
   assert.equal(crash.status, 500);
   assert.equal(h1(html), '500: Something went wrong');
   assert.doesNotMatch(html, /SECRET detail/);
+});
+
+test('/<username>/commands/<name>: the edit page, only for the owner', async () => {
+  const res = await app.request('/normal_user/commands/discord', { as: 'normal' });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.equal(h1(html), '!discord');
+  assert.match(html, /data-name="discord"/);
+  assert.match(html, /\/js\/command\.js/);
+  assert.match(html, /<a href="\/normal_user\/commands" aria-current="page">Commands<\/a>/, 'Commands is highlighted');
+
+  assert.equal((await app.request('/normal_user/commands/discord', { as: 'other' })).status, 404);
+  assert.equal((await app.request('/normal_user/commands/discord')).status, 302, 'logged out: log in first');
+  assert.equal((await app.request('/normal_user/commands/nothere', { as: 'normal' })).status, 404);
+  assert.equal((await app.request('/normal_user/commands/bad-name', { as: 'normal' })).status, 404);
+});
+
+test('/<username>/commands/!name goes on to the address without "!"', async () => {
+  const res = await app.request('/Normal_User/commands/!discord', { as: 'normal' });
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/normal_user/commands/discord');
+});
+
+test('the public list shows who can use each command', async () => {
+  commandStore.updateCommand(users.normal.id, 'discord', { allowed: ['vip', 'moderator'] });
+  const html = await (await app.request('/normal_user/commands')).text();
+  assert.match(html, /<td>VIPs, Moderators<\/td>/);
+  commandStore.updateCommand(users.normal.id, 'discord', { allowed: ['everyone'] });
 });
