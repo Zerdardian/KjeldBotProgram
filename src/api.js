@@ -1,13 +1,24 @@
 // The JSON API, available under /api. Every answer is JSON, including errors.
 //
-//   GET /api/status   public: dashboard version, uptime and bot state
-//   GET /api/me       logged in only: the Twitch account you are logged in with
+//   GET  /api/status     public: dashboard version, uptime and bot state
+//   GET  /api/me         logged in only: the Twitch account you are logged in with
+//   GET    /api/bot          logged in: bot status, and the bot in your own channel
+//   POST   /api/bot/channel  logged in: add the bot to your own channel
+//   DELETE /api/bot/channel  logged in: remove the bot from your own channel
+//   POST   /api/bot/say      logged in: send { "message": "..." } as the bot in your channel
+//   POST   /api/bot/start    admins: turn the bot on
+//   POST   /api/bot/stop     admins: turn the bot off (in every channel)
 //
-// Add new endpoints to this router. Put requireLogin in front of anything that
-// should not be public (which is almost everything that controls the bot).
+// "Your own channel" is always the channel of the logged-in Twitch account, so nobody
+// can add the bot to (or chat as the bot in) someone else's channel.
+//
+// Add new endpoints to this router. Put requireLogin (or requireAdmin) in front of
+// anything that should not be public.
 
 const express = require('express');
 const { version } = require('../package.json');
+const bot = require('./bot/bot');
+const { isAdmin } = require('./access');
 
 const router = express.Router();
 
@@ -22,16 +33,66 @@ function requireLogin(req, res, next) {
   next();
 }
 
+// Middleware: only lets bot admins (BOT_ADMINS in .env) through.
+function requireAdmin(req, res, next) {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!isAdmin(req.session.user.login)) return res.status(403).json({ error: 'Only bot admins can do this' });
+  next();
+}
+
+// The bot status as the logged-in user may see it.
+function botStatusFor(user) {
+  return { ...bot.getStatus({ channelId: user.id, isAdmin: isAdmin(user.login) }), isAdmin: isAdmin(user.login) };
+}
+
 router.get('/status', (req, res) => {
   res.json({
     version,
     uptimeSeconds: Math.round(process.uptime()),
-    bot: { connected: false }, // Placeholder until the Twitch chat bot exists.
+    bot: { connected: bot.isConnected() },
   });
 });
 
 router.get('/me', requireLogin, (req, res) => {
   res.json({ user: req.session.user });
+});
+
+router.get('/bot', requireLogin, (req, res) => {
+  res.json(botStatusFor(req.session.user));
+});
+
+router.post('/bot/channel', requireLogin, async (req, res) => {
+  if (!bot.hasBotAccount()) {
+    return res.status(400).json({ error: 'The bot is not set up yet: an admin must connect the bot account first.' });
+  }
+  const { id, login, displayName } = req.session.user;
+  await bot.joinChannel({ id, login, displayName });
+  res.json(botStatusFor(req.session.user));
+});
+
+router.delete('/bot/channel', requireLogin, async (req, res) => {
+  await bot.leaveChannel(req.session.user.id);
+  res.json(botStatusFor(req.session.user));
+});
+
+router.post('/bot/say', requireLogin, async (req, res) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  // Twitch allows chat messages of at most 500 characters.
+  if (!message || message.length > 500) {
+    return res.status(400).json({ error: 'Send a message of 1 to 500 characters.' });
+  }
+  await bot.say(req.session.user.id, message);
+  res.json({ sent: true });
+});
+
+router.post('/bot/start', requireAdmin, async (req, res) => {
+  await bot.start();
+  res.json(botStatusFor(req.session.user));
+});
+
+router.post('/bot/stop', requireAdmin, (req, res) => {
+  bot.stop();
+  res.json(botStatusFor(req.session.user));
 });
 
 // Unknown /api/... address: answer with JSON instead of the HTML 404 page.
@@ -48,4 +109,4 @@ router.use((err, req, res, next) => {
   res.status(status).json({ error: err.expose ? err.message : 'Internal server error' });
 });
 
-module.exports = { apiRouter: router, requireLogin };
+module.exports = { apiRouter: router, requireLogin, requireAdmin };

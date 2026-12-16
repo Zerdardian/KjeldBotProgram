@@ -35,12 +35,36 @@ The dashboard uses "Log in with Twitch". This needs a Twitch app, created once:
 4. Put the app's **Client ID** in `TWITCH_CLIENT_ID`, click **New Secret** and put it in `TWITCH_CLIENT_SECRET`.
 5. Fill `SESSION_SECRET` with a random string:
    `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-6. Put your Twitch name in `DASHBOARD_ALLOWED_USERS` (more names: separate them with commas).
-   Only these accounts can log in; if it is empty, nobody can.
+6. Put your own Twitch name in `BOT_ADMINS`. Admins can log in and manage the bot itself.
+7. Put the Twitch names of streamers who may use the bot in `DASHBOARD_ALLOWED_USERS`
+   (separate names with commas). Only admins and these accounts can log in.
 
 When logged in, your profile is at `http://localhost:3000/<your twitch name>/`.
 
 Restart the server after changing `.env`.
+
+## Bot setup
+
+KjeldBot is one Twitch account that chats in every channel it has been added to. It runs
+inside the dashboard server.
+
+**Once, as admin:**
+
+1. Log in to the dashboard. In the **Bot admin** panel, click **Connect bot account**.
+2. On Twitch, log in as the bot's account (use "Not you?" to switch from your own account).
+   Twitch asks to allow reading and sending chat messages.
+
+The bot then starts by itself. Admins can stop and start it, and see every channel it is in.
+
+**Every streamer:**
+
+1. Log in to the dashboard with your own Twitch account.
+2. Click **Add the bot to my channel**. You can only add it to your own channel.
+3. Optional but recommended: type `/mod <botname>` in your chat, so the bot can always chat.
+4. Type `!ping` in your chat: the bot answers `Pong!`.
+
+Saved in `data/` (ignored by git): `bot-token.json` (the bot account's tokens) and
+`channels.json` (the channels the bot is in). The bot rejoins them after a restart.
 
 ## Running
 
@@ -59,6 +83,12 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | --- | --- | --- |
 | `GET /api/status` | no | dashboard version, uptime and bot state |
 | `GET /api/me` | yes | the Twitch account you are logged in with |
+| `GET /api/bot` | yes | bot status, and the bot in your own channel (admins: all channels) |
+| `POST /api/bot/channel` | yes | adds the bot to your own channel |
+| `DELETE /api/bot/channel` | yes | removes the bot from your own channel |
+| `POST /api/bot/say` | yes | sends `{"message": "..."}` as the bot in your own channel |
+| `POST /api/bot/start` | admin | turns the bot on |
+| `POST /api/bot/stop` | admin | turns the bot off in every channel |
 
 ## License
 

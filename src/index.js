@@ -14,6 +14,8 @@ const { setupAuth } = require('./auth');
 const { apiRouter } = require('./api');
 const { setupProfile } = require('./profile');
 const { renderView, escapeHtml } = require('./renderView');
+const bot = require('./bot/bot');
+const { isAdmin } = require('./access');
 
 // The version number lives in package.json; read it from there so it is set in one place.
 const { version } = require('../package.json');
@@ -26,6 +28,9 @@ const PORT = process.env.PORT || 3000;
 
 // In dev mode, this returns a <script> that refreshes the browser; otherwise ''.
 const liveReloadScript = setupLiveReload(app);
+
+// Files in src/public (like dashboard.js) are sent to the browser as they are.
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Sessions: a cookie that lets the server remember who is logged in.
 // SESSION_SECRET signs the cookie so it cannot be faked. Without it, a random one is
@@ -58,11 +63,19 @@ function accountHtml(user) {
     </form>`;
 }
 
+// The bot controls: only for someone who is logged in, plus the admin part for admins.
+function botPanelHtml(user) {
+  if (!user) return '';
+  const adminPanel = isAdmin(user.login) ? renderView('partials/admin-panel.html', {}) : '';
+  return renderView('partials/bot-panel.html', { adminPanel });
+}
+
 // Route: when a browser asks for "/", send the dashboard page from src/views/index.html.
 app.get('/', (req, res) => {
   res.send(renderView('index.html', {
     version,
     account: accountHtml(req.session.user),
+    botPanel: botPanelHtml(req.session.user),
     liveReload: liveReloadScript,
   }));
 });
@@ -79,4 +92,9 @@ app.use((req, res) => {
 // Start listening for requests on the chosen port.
 app.listen(PORT, () => {
   console.log(`KjeldBot v${version} dashboard running at http://localhost:${PORT}`);
+
+  // Start the bot right away if a bot account is connected. It joins every saved channel.
+  if (bot.hasBotAccount()) {
+    bot.start().catch((err) => console.error('Bot could not start:', err.message));
+  }
 });

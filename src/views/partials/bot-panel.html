@@ -1,0 +1,25 @@
+<section id="bot-panel">
+  <h2>KjeldBot in your channel</h2>
+  <p>Bot: <strong id="bot-account">-</strong> | Status: <strong id="bot-status">loading...</strong></p>
+
+  <div id="channel-off">
+    <p>The bot is not in your channel yet.</p>
+    <button type="button" id="channel-add">Add the bot to my channel</button>
+  </div>
+
+  <div id="channel-on" hidden>
+    <p>The bot is in your channel: <strong id="channel-state">-</strong></p>
+    <p>Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
+    <button type="button" id="channel-remove">Remove the bot from my channel</button>
+
+    <form id="bot-say">
+      <input name="message" maxlength="500" placeholder="Say something as the bot" autocomplete="off">
+      <button type="submit">Send</button>
+    </form>
+
+    <h3>Recent chat</h3>
+    <ul id="bot-messages"></ul>
+  </div>
+</section>
+{{{adminPanel}}}
+<script src="/dashboard.js"></script>

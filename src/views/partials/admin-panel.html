@@ -1,0 +1,19 @@
+<section id="admin-panel">
+  <h2>Bot admin</h2>
+  <p>Status: <strong id="admin-status">-</strong> <span id="admin-error"></span></p>
+
+  <p>Bot account: <strong id="admin-account">not connected</strong></p>
+  <p><a href="/auth/bot" id="admin-connect">Connect bot account</a></p>
+  <p>Log in on Twitch as the bot's account (use "Not you?" to switch accounts).</p>
+  <form method="post" action="/auth/bot/disconnect" id="admin-disconnect">
+    <button type="submit">Disconnect bot account</button>
+  </form>
+
+  <p>
+    <button type="button" id="admin-start">Start bot</button>
+    <button type="button" id="admin-stop">Stop bot</button>
+  </p>
+
+  <h3>Channels</h3>
+  <ul id="admin-channels"></ul>
+</section>
