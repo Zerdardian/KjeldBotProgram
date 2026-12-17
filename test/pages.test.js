@@ -219,3 +219,16 @@ test('profile pictures: only from Twitch, else the initials', () => {
   assert.match(avatarHtml({ displayName: 'Kjeld', profileImageUrl: 'https://evil.example.com/x.png' }), />K<\/span>$/);
   assert.match(avatarHtml({ displayName: 'some_long_name' }), />SL<\/span>$/);
 });
+
+test('logged in, the menu is a hamburger menu with the pages, your account and Log out', async () => {
+  const html = await (await app.request('/normal_user/commands', { as: 'normal' })).text();
+  const header = html.split('<main')[0];
+  assert.match(header, /<details class="menu">\s*<summary class="menu__button" aria-label="Menu">/);
+  const panel = header.split('class="menu__panel"')[1];
+  assert.match(panel, /href="\/normal_user\/profile"/);
+  assert.match(panel, /<a href="\/normal_user\/commands" aria-current="page">Commands<\/a>/);
+  assert.match(panel, /action="\/auth\/logout"/);
+  assert.match(html, /<script src="\/js\/menu\.js" defer><\/script>/);
+  // Logged out there is nothing to fold away: just the login button.
+  assert.doesNotMatch((await (await app.request('/')).text()).split('<main')[0], /class="menu"/);
+});

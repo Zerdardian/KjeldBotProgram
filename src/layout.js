@@ -93,8 +93,20 @@ function navHtml(user, currentPath, access) {
     const current = isCurrent(href) ? ' aria-current="page"' : '';
     return `<li><a href="${escapeHtml(href)}"${current}>${label}</a></li>`;
   });
-  return `<ul class="nav-links">${items.join('')}</ul>
-          ${accountHtml(user, Boolean(access && !access.isOwner))}`;
+  // A hamburger menu on the right: the button (your picture and ☰) opens a panel with
+  // your account, the pages and Log out. <details> opens and closes without JavaScript;
+  // /js/menu.js adds closing with Escape or a click next to it.
+  return `<details class="menu">
+          <summary class="menu__button" aria-label="Menu">
+            ${avatarHtml(user)}
+            <svg class="menu__icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </summary>
+          <div class="menu__panel">
+            ${accountHtml(user, Boolean(access && !access.isOwner))}
+            <ul class="nav-links">${items.join('')}</ul>
+          </div>
+        </details>`;
 }
 
 // The footer of every page:

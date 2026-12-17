@@ -12,11 +12,12 @@
   border-bottom: var(--border-width) solid var(--color-border);
 }
 
+/* The logo on the left, the menu button (or Log in) on the right. */
 .site-header__inner {
   display: flex;
-  flex-wrap: wrap; /* on small screens the menu goes below the logo */
   align-items: center;
-  gap: var(--space-3) var(--space-5);
+  justify-content: space-between;
+  gap: var(--space-3);
   padding-block: var(--space-3);
 }
 
@@ -28,18 +29,78 @@
 }
 
 .site-nav {
-  flex: 1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
 }
 
+/* ---------- The hamburger menu (logged in) ----------
+   <details class="menu">: the button is its <summary>, the panel opens below it. */
+.menu {
+  position: relative;
+}
+
+/* The button: your picture and the ☰ icon. */
+.menu__button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text);
+  cursor: pointer;
+  list-style: none; /* no triangle in front of the summary */
+}
+
+.menu__button::-webkit-details-marker {
+  display: none; /* no triangle in Safari either */
+}
+
+.menu__button:hover,
+.menu[open] .menu__button {
+  background: var(--color-surface-alt);
+}
+
+/* The panel with your account, the pages and Log out. */
+.menu__panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: max-content;
+  min-width: 15rem;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+}
+
+/* In the panel: your account on top, with Log out (or Exit) under it. */
+.menu__panel .nav-account {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.menu__panel .logout-form .button,
+.menu__panel .exit-button {
+  width: 100%;
+  justify-content: center;
+}
+
+/* The page links, under each other. */
 .nav-links {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--space-1);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
