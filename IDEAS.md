@@ -25,6 +25,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 - [ ] **First chatter of the stream**: a message (and a count per viewer) for the first to chat after going live. (S)
 - [ ] **Welcome message**: the bot greets a viewer the first time they ever chat in the channel. (S)
 - [ ] **Mini games**: `!8ball`, `!dice`, `!hug @user`: random replies. (S)
+- [ ] **Birthday** (built-in command, global): viewers set their birthday once with `!birthday 12-03` (day-month, no year needed), and it counts in every channel that uses KjeldBot. On their birthday the bot congratulates them the first time they chat. `!birthday` alone shows yours; the streamer can turn the command and the message on or off. (S)
+- [ ] **Watch time**: `!watchtime` shows how long a viewer has watched the streams (counted from chat's viewer list while live). Also on the dashboard: top watchers. (M)
 - [ ] **Channel points**: the bot reacts to channel point rewards. Per reward, choose what happens: a chat message (with variables such as `{user}` and `{input}`), a counter goes up, a quote is added, a song request, a timeout of the viewer (for "Timeout yourself"), or an alert on stream. Optionally create and edit rewards from the dashboard, and refund or complete redemptions. Needs the `channel:read:redemptions` / `channel:manage:redemptions` permission and the EventSub event `channel.channel_points_custom_reward_redemption.add`. (M)
 
 ## Moderation
@@ -36,6 +38,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 - [ ] **Warning when the bot is not a moderator**: without moderator, the bot cannot delete messages or time out. The moderation pages (overview and each filter) show a warning when it is missing, with the bot moderator button right next to it. (S)
 - [ ] **Unban requests on the dashboard**: see Twitch unban requests and accept or deny them, with a reply (Twitch API `GET` / `PATCH /moderation/unban_requests`, needs the streamer's `moderator:read:unban_requests` / `moderator:manage:unban_requests` permission; EventSub `channel.unban_request.create` for new ones). Next to each request: why the user was banned and what they said before it. (M)
   - **Keep the history of banned users ourselves**: when the bot (or a moderator) bans or times out someone, save their last chat messages and the reason in our database, and keep them for as long as the streamer chooses (default: forever, until the user is unbanned and a set time has passed). Twitch does not keep chat logs forever, so this way the reason for an old ban is still there when an unban request comes in years later. Show it on the user's page and in the unban request. (M)
+- [ ] **Repeated messages filter**: catches someone who sends the same (or almost the same) message several times in a short time. Settings: how many times, within how many seconds; punishment ladder like the other filters. (S)
+- [ ] **Banned names**: ban accounts whose name matches a pattern (for example `hateraid*` or `*_bot123`) when they chat or follow. A list of patterns with a punishment, like the word lists. (S–M)
 - [ ] **Panic button**: one dashboard button for hate raids: followers-only and emote-only mode on, all timers stopped. (S)
 - [ ] **Moderation log on Discord**: each timeout or ban the bot gives is posted in a private Discord channel. (S)
 
@@ -60,6 +64,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Dashboard
 
+- [ ] **Light and dark mode**: follows the system setting, with a toggle in the footer that is remembered. (S)
+- [ ] **Translations (Dutch first)**: in the future, the whole app and the bot's chat messages in more languages. Every text in one place per language; the streamer chooses the bot's language, each user the dashboard's. (L)
 - [ ] **Bot moderator button** in the channel settings: shows whether the bot is a moderator in the channel, with one button to make it a moderator, or to remove that if it is one. Uses Twitch's moderators API (`POST` / `DELETE /moderation/moderators`), which needs the streamer's `channel:manage:moderators` permission (an extra one in [bot permissions](README.md#bot-permissions)). (S)
 - [x] **Moderator access**: a streamer's mods can manage commands on the dashboard too. (M)
 - [x] **Account in the header and footer** with profile pictures, and a hamburger menu. (M)
