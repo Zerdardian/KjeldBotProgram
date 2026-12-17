@@ -33,7 +33,7 @@ const { CommandError } = require('./commandRules');
 const EXEMPT_GROUPS = ['vip', 'subscriber', 'regular'];
 const ACTIONS = ['warn', 'timeout', 'ban'];
 const MAX_TIMEOUT = 1209600; // 14 days: Twitch's longest timeout.
-const MAX_FORGET_AFTER = 43200; // 30 days, in minutes.
+const MAX_FORGET_AFTER = 525600; // A year, in minutes.
 const MAX_STEPS = 10;
 const MAX_LISTS = 20;
 const MAX_MESSAGE_LENGTH = 300;
@@ -81,7 +81,8 @@ const FILTERS = {
 };
 const FILTER_TYPES = Object.keys(FILTERS);
 
-const BASE_DEFAULTS = { enabled: false, exempt: [], forgetAfter: 10 };
+// forgetAfter: a week by default, so repeat offenders are remembered; the streamer can change it.
+const BASE_DEFAULTS = { enabled: false, exempt: [], forgetAfter: 10080 };
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const defaultsFor = (type) => ({ ...BASE_DEFAULTS, ...copy(FILTERS[type].defaults) });

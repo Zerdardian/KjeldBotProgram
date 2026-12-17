@@ -265,12 +265,25 @@ function filterPage(filter, exemptGroups) {
     return box;
   });
   exempt.append(choices, el('p', { className: 'muted', text: 'You and your moderators are always skipped.' }));
-  const forget = numberInput(nextId('forget'), filter.forgetAfter, 1, 43200);
-  main.append(exempt, field('Forget offences after ... minutes without one', forget,
-    'Then someone starts at the first punishment again. 60 = an hour, 1440 = a day, 10080 = a week.'));
+  // Shown in the biggest unit that fits (10080 minutes: 7 days); saved in minutes.
+  const UNITS = { minutes: 1, hours: 60, days: 1440 };
+  const unitName = ['days', 'hours'].find((u) => filter.forgetAfter % UNITS[u] === 0) || 'minutes';
+  const forget = numberInput(nextId('forget'), filter.forgetAfter / UNITS[unitName], 1, 525600);
+  const forgetUnit = el('select', { 'aria-label': 'Unit' });
+  for (const name of Object.keys(UNITS)) {
+    const option = el('option', { value: name, text: name });
+    option.selected = name === unitName;
+    forgetUnit.append(option);
+  }
+  const forgetField = field('Forget offences after this long without one', forget,
+    'Then someone starts at the first punishment again. At most a year.');
+  const row = el('div', { className: 'inline-inputs' });
+  forget.replaceWith(row);
+  row.append(forget, forgetUnit);
+  main.append(exempt, forgetField);
   readers.push(() => ({
     exempt: boxes.filter((box) => box.checked).map((box) => box.value),
-    forgetAfter: Number(forget.value),
+    forgetAfter: Math.round(Number(forget.value) * UNITS[forgetUnit.value]),
   }));
 
   // Caps and emotes: one ladder, in the same card.

@@ -934,3 +934,14 @@ input[type="radio"] {
   padding-block: var(--space-3);
   background: var(--color-background);
 }
+
+/* A number with its unit next to it (e.g. "7 [days]"). */
+.inline-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.inline-inputs input[type="number"] {
+  width: 7rem;
+}

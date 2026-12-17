@@ -50,7 +50,7 @@ test('store: every filter starts off; changes are checked', () => {
   });
   assert.deepEqual(links.allowedDomains, ['youtube.com']);
   assert.deepEqual(links.exempt, ['vip', 'subscriber'], 'in the standard order');
-  assert.equal(links.forgetAfter, 10, 'defaults kept');
+  assert.equal(links.forgetAfter, 10080, 'defaults kept: a week');
 
   assert.throws(() => store.updateFilter(CH, 'nope', { enabled: true }), (err) => err.status === 404);
   assert.throws(() => store.updateFilter(CH, 'caps', { percent: 101 }), /percentage/);
@@ -60,6 +60,8 @@ test('store: every filter starts off; changes are checked', () => {
   assert.throws(() => store.updateFilter(CH, 'links', { other: { punishments: ladder('warn'), message: 'x'.repeat(301) } }), /too long/);
   assert.throws(() => store.updateFilter(CH, 'links', { exempt: ['moderator'] }), /exempt/);
   assert.throws(() => store.updateFilter(CH, 'links', { forgetAfter: 0 }), /Forget/);
+  assert.throws(() => store.updateFilter(CH, 'links', { forgetAfter: 525601 }), /Forget/);
+  assert.equal(store.updateFilter(CH, 'links', { forgetAfter: 525600 }).forgetAfter, 525600, 'a year is fine');
   assert.throws(() => store.updateFilter(CH, 'words', { lists: [{ name: '', words: [], punishments: ladder('warn') }] }), /name/);
   assert.throws(() => store.updateFilter(CH, 'words', {}), /Nothing/);
   store.updateFilter(CH, 'links', { enabled: false, exempt: [] });

@@ -393,7 +393,7 @@ timeout", "a ban"); empty = the bot says nothing.
 
 **Repeat offenders:** offences are counted per chatter per rule (so per list), and saved
 in the database: a restart of the bot does not forget them. **Forget offences after**
-(per filter, default 10 minutes, at most 30 days) is how long someone must stay out of
+(per filter, in minutes, hours or days; default a week, at most a year) is how long someone must stay out of
 trouble to start at the first punishment again.
 
 ### Lists
