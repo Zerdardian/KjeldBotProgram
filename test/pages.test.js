@@ -32,7 +32,7 @@ test('/: the main page for everyone, with a login or dashboard button', async ()
   const loggedOut = await (await app.request('/')).text();
   assert.equal(h1(loggedOut), 'KjeldBot');
   assert.match(loggedOut, /What KjeldBot can do/);
-  assert.match(loggedOut, /<a class="button" href="\/auth\/twitch">Log in with Twitch<\/a>/);
+  assert.match(loggedOut, /<a class="button button--twitch" href="\/auth\/twitch"><svg class="twitch-logo"[^]*?<\/svg>Log in with Twitch<\/a>/);
 
   const res = await app.request('/', { as: 'normal' });
   assert.equal(res.status, 200);
@@ -182,4 +182,40 @@ test('built-in commands have an edit page too (marked as built-in)', async () =>
   assert.match(html, /data-kind="builtin"/);
   assert.match(await (await app.request('/normal_user/commands/discord', { as: 'normal' })).text(), /data-kind="custom"/);
   assert.equal((await app.request('/normal_user/commands/uptime', { as: 'other' })).status, 404);
+});
+
+// ---------- Header and footer: the logged-in account ----------
+
+test('logged out: Log in with Twitch, with the Twitch logo, in the header and the footer', async () => {
+  const html = await (await app.request('/')).text();
+  const header = html.split('<main')[0];
+  const footer = html.split('<footer')[1];
+  assert.match(header, /button--twitch[^]*twitch-logo[^]*Log in with Twitch/);
+  assert.match(footer, /Not logged in/);
+  assert.match(footer, /button--twitch[^]*Log in with Twitch/);
+  assert.match(footer, /KjeldBot v9\.9\.9/);
+  assert.doesNotMatch(html, /Log out/);
+});
+
+test('your own pages: your picture and Log out in the header, your account in the footer', async () => {
+  const html = await (await app.request('/normal_user/', { as: 'normal' })).text();
+  const header = html.split('<main')[0];
+  const footer = html.split('<footer')[1];
+  // The test users have no picture: their initials.
+  assert.match(header, /<a class="account" href="\/normal_user\/profile">[^]*avatar--initials" aria-hidden="true">NU<\/span>/);
+  assert.match(header, /action="\/auth\/logout"/);
+  assert.doesNotMatch(header, /Exit/);
+  assert.match(footer, /Logged in as<\/span>\s*<strong>Normal_User<\/strong><a href="https:\/\/www\.twitch\.tv\/normal_user"/);
+  assert.match(footer, /href="\/normal_user\/profile">Profile<\/a>/);
+  assert.match(footer, /action="\/auth\/logout"/);
+});
+
+test('profile pictures: only from Twitch, else the initials', () => {
+  const { avatarHtml } = require('../src/layout');
+  assert.equal(
+    avatarHtml({ displayName: 'Kjeld', profileImageUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/k.png' }, 'large'),
+    '<img class="avatar avatar--large" src="https://static-cdn.jtvnw.net/jtv_user_pictures/k.png" alt="">',
+  );
+  assert.match(avatarHtml({ displayName: 'Kjeld', profileImageUrl: 'https://evil.example.com/x.png' }), />K<\/span>$/);
+  assert.match(avatarHtml({ displayName: 'some_long_name' }), />SL<\/span>$/);
 });

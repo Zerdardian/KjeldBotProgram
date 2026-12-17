@@ -171,4 +171,56 @@ module.exports = [
       `);
     },
   },
+  // Steps 9 to 11 were made on GitHub at the same time as steps 7 and 8 here (as 7 to 9
+  // there); they come after ours, because the local database had already run 7 and 8.
+  {
+    name: 'moderators table',
+    up(db) {
+      db.exec(`
+        -- Dashboard moderators: people a streamer lets help manage their channel on the
+        -- dashboard. Separate from Twitch's own moderators. See src/moderatorStore.js.
+        CREATE TABLE moderators (
+          channel_id           TEXT NOT NULL, -- Twitch id of the streamer's channel
+          channel_login        TEXT NOT NULL, -- the streamer's Twitch name, for /<name>/ addresses
+          channel_display_name TEXT NOT NULL,
+          moderator_login      TEXT NOT NULL, -- Twitch name of the moderator (lowercase)
+          moderator_id         TEXT,          -- their Twitch id, saved the first time they log in
+          permissions          TEXT NOT NULL DEFAULT '["commands"]', -- JSON list, see PERMISSIONS
+          added_by             TEXT NOT NULL,
+          added_at             TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, moderator_login)
+        );
+        CREATE INDEX moderators_login ON moderators (moderator_login);
+        CREATE INDEX moderators_id ON moderators (moderator_id);
+      `);
+    },
+  },
+  {
+    name: 'streamer profile picture for moderators',
+    up(db) {
+      // The streamer's Twitch profile picture, shown to their moderators in the footer and
+      // the channel bar. Saved when the streamer adds a moderator or logs in. '' = none yet.
+      db.exec("ALTER TABLE moderators ADD COLUMN channel_profile_image_url TEXT NOT NULL DEFAULT ''");
+    },
+  },
+  {
+    name: 'event messages table',
+    up(db) {
+      db.exec(`
+        -- What the bot does on a Twitch event (follow, sub, raid, ...), per channel. A row
+        -- only exists once the streamer changed something: until then the defaults in
+        -- src/bot/eventStore.js count. No link to channels, like commands.
+        CREATE TABLE event_messages (
+          channel_id      TEXT    NOT NULL,
+          type            TEXT    NOT NULL,            -- see EVENT_TYPES in eventStore.js
+          enabled         INTEGER NOT NULL,
+          message         TEXT    NOT NULL,            -- may contain {user}, {months}, ...
+          min_amount      INTEGER NOT NULL DEFAULT 0,  -- cheer: least bits, raid: least viewers
+          discord_webhook TEXT    NOT NULL DEFAULT '', -- online only: encrypted Discord webhook address
+          updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, type)
+        );
+      `);
+    },
+  },
 ];

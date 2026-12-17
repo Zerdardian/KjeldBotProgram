@@ -1,0 +1,52 @@
+<h1>Moderators</h1>
+
+<section class="card">
+  <h2>Who may help manage your channel</h2>
+  <p>
+    Moderators can log in to this dashboard and help manage your channel. You pick for each
+    of them what they may do. This is separate from moderators in your Twitch chat: being a
+    Twitch mod gives no access here, and a moderator here does not have to be a Twitch mod.
+  </p>
+  <dl class="details">
+    <dt>Commands</dt><dd>add, change, turn on/off and remove your commands</dd>
+    <dt>Regulars</dt><dd>add and remove regulars</dd>
+    <dt>Chat</dt><dd>read your recent chat and send messages as the bot</dd>
+    <dt>Bot settings</dt><dd>the Shared Chat setting, the event messages (follows, subs, raids, bits, Discord), and removing the bot from your channel</dd>
+  </dl>
+  <p class="muted">Only you can add the bot to your channel, and manage this list.</p>
+</section>
+
+<section class="card">
+  <h2>Add a moderator</h2>
+  <form id="moderator-add" class="stack">
+    <div class="field">
+      <label for="moderator-login">Twitch name</label>
+      <input id="moderator-login" name="login" maxlength="26" required autocomplete="off" placeholder="somemod">
+    </div>
+    <fieldset class="fieldset">
+      <legend>May use</legend>
+      <div class="choices">
+        {{{permissionBoxes}}}
+      </div>
+    </fieldset>
+    <div class="actions">
+      <button type="submit">Add moderator</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Your moderators</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Name</th><th>Commands</th><th>Regulars</th><th>Chat</th><th>Bot settings</th><th>Logged in</th><th><span class="visually-hidden">Actions</span></th></tr>
+      </thead>
+      <tbody id="moderator-list"></tbody>
+    </table>
+  </div>
+  <p class="muted">
+    Changes count right away, also for moderators who are logged in. A moderator keeps access
+    after renaming their Twitch account, once they have logged in at least once.
+  </p>
+</section>

@@ -1,0 +1,26 @@
+<h1>Events</h1>
+
+<section class="card">
+  <h2>When something happens on Twitch</h2>
+  <p>
+    The bot can thank viewers in the chat of {{channelName}} when they follow, subscribe, gift subs,
+    raid or cheer bits, and post to Discord when the stream starts. Pick per event whether the
+    bot says something, and what.
+  </p>
+  <p id="event-warning" class="notice notice--error notice--inline" role="status" hidden></p>
+  <p id="event-bot-state" class="muted" hidden></p>
+  <p class="muted">
+    Follows only work when the bot is a moderator in the channel (<code>/mod {{botName}}</code> in
+    chat). "Send test" uses made-up names and numbers, and only works for events that are on.
+  </p>
+</section>
+
+<div id="event-list" class="stack">
+  <p class="muted">Loading...</p>
+</div>
+
+<section class="card">
+  <h2>Recent events</h2>
+  <p class="muted">The last events since the dashboard started, newest first. Tests are marked.</p>
+  <ul id="event-recent" class="list"></ul>
+</section>

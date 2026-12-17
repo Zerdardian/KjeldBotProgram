@@ -5,7 +5,7 @@
 const form = $('command-edit');
 const commandName = form.dataset.name;
 const isBuiltin = form.dataset.kind === 'builtin';
-const apiUrl = `/api/${isBuiltin ? 'builtins' : 'commands'}/${encodeURIComponent(commandName)}`;
+const apiUrl = api(`/api/${isBuiltin ? 'builtins' : 'commands'}/${encodeURIComponent(commandName)}`);
 const listUrl = document.querySelector('a[href$="/commands"]').getAttribute('href');
 const SETTINGS = ['cooldown', 'allowed', 'keywords'];
 let editable = SETTINGS; // What this command has; for a built-in it comes from the API.

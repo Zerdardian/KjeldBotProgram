@@ -11,6 +11,7 @@ const BADGES = {
 };
 
 // Sends one chat message from `who` and returns what the bot answered ([] if nothing).
+let chatInfo = null; // Fake Twitch information (see ../src/bot/streamInfo.js), set further down.
 async function chat(who, text, channelId = '100') {
   const replies = [];
   await handleChatMessage({
@@ -21,7 +22,7 @@ async function chat(who, text, channelId = '100') {
     chatter_user_login: who,
     badges: BADGES[who],
     message: { text },
-  }, async (reply) => { replies.push(reply); });
+  }, async (reply) => { replies.push(reply); }, chatInfo);
   return replies;
 }
 
@@ -136,32 +137,19 @@ test('!regular add|remove: broadcaster and mods only', async () => {
   assert.match((await chat('mod', '!regular'))[0], /Usage/);
 });
 
-// ---------- Built-in commands that ask Twitch (fake Twitch API) ----------
+// ---------- Built-in commands that ask Twitch (fake Twitch information) ----------
 const builtinStore = require('../src/bot/builtinCommands');
-const { formatDuration } = require('../src/bot/chatCommands');
 let live = true;
-global.fetch = async (url) => {
-  url = String(url);
-  if (url.startsWith('https://id.twitch.tv/oauth2/token')) return Response.json({ access_token: 'app', expires_in: 3600 });
-  if (url.includes('/streams?user_id=100')) {
-    return Response.json({ data: live ? [{ started_at: new Date(Date.now() - 135 * 60000).toISOString() }] : [] });
-  }
-  if (url.includes('/channels?broadcaster_id=100')) return Response.json({ data: [{ game_name: 'Just Chatting', title: 'Building a bot!' }] });
-  if (url.includes('/users?login=other_streamer')) return Response.json({ data: [{ id: '500', login: 'other_streamer', display_name: 'Other_Streamer' }] });
-  if (url.includes('/channels?broadcaster_id=500')) return Response.json({ data: [{ game_name: 'Minecraft', title: 'x' }] });
-  if (url.includes('/users?login=')) return Response.json({ data: [] });
-  return new Response('unexpected', { status: 500 });
+chatInfo = {
+  liveSince: async () => (live ? new Date(Date.now() - 135 * 60000) : null),
+  channel: async (id) => (id === '500' ? { game: 'Minecraft', title: 'x' } : { game: 'Just Chatting', title: 'Building a bot!' }),
+  user: async (login) => (login === 'other_streamer' ? { id: '500', login: 'other_streamer', displayName: 'Other_Streamer' } : null),
+  followedAt: async () => null,
 };
-
-test('formatDuration', () => {
-  assert.equal(formatDuration(30_000), 'less than a minute');
-  assert.equal(formatDuration(135 * 60000), '2h 15m');
-  assert.equal(formatDuration((26 * 60 + 5) * 60000), '1d 2h 5m');
-});
 
 test('!uptime, !game and !title ask Twitch', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 9_000_000_000 });
-  assert.deepEqual(await chat('viewer', '!uptime'), ['StreamerA has been live for 2h 15m.']);
+  assert.deepEqual(await chat('viewer', '!uptime'), ['StreamerA has been live for 2 hours 15 minutes.']);
   assert.deepEqual(await chat('viewer', '!game'), ['StreamerA is playing Just Chatting.']);
   assert.deepEqual(await chat('viewer', '!title'), ['Title: Building a bot!']);
   assert.deepEqual(await chat('viewer', '!uptime'), [], 'cooldown');

@@ -69,42 +69,6 @@ function helix(accessToken, method, path, body) {
   });
 }
 
-// Calls the Twitch API with the app token (see getAppToken). If Twitch says the token
-// is no longer valid (401), gets a new one and tries once more.
-async function helixAsApp(method, path, body) {
-  let response = await helix(await getAppToken(), method, path, body);
-  if (response.status === 401) {
-    forgetAppToken();
-    response = await helix(await getAppToken(), method, path, body);
-  }
-  return response;
-}
-
-// GET with the app token, returning the "data" list. Throws if Twitch refuses.
-async function getAsApp(path) {
-  const response = await helixAsApp('GET', path);
-  if (!response.ok) throw new Error(`Twitch API ${path} failed: ${response.status} ${await response.text()}`);
-  return (await response.json()).data;
-}
-
-// The live stream of a channel: { startedAt, gameName, title }, or null if offline.
-async function getStream(channelId) {
-  const [stream] = await getAsApp(`/streams?user_id=${encodeURIComponent(channelId)}`);
-  return stream ? { startedAt: stream.started_at, gameName: stream.game_name, title: stream.title } : null;
-}
-
-// A channel's current (or last) category and title: { gameName, title }.
-async function getChannelInfo(channelId) {
-  const [channel] = await getAsApp(`/channels?broadcaster_id=${encodeURIComponent(channelId)}`);
-  return channel ? { gameName: channel.game_name, title: channel.title } : null;
-}
-
-// A Twitch account by its name: { id, login, displayName }, or null if it does not exist.
-async function getUserByLogin(login) {
-  const [user] = await getAsApp(`/users?login=${encodeURIComponent(login)}`);
-  return user ? { id: user.id, login: user.login, displayName: user.display_name } : null;
-}
-
 // The Twitch account an access token belongs to.
 async function getOwnUser(accessToken) {
   const response = await helix(accessToken, 'GET', '/users');
@@ -123,16 +87,5 @@ async function getOwnUser(accessToken) {
 }
 
 module.exports = {
-  exchangeCode,
-  refreshToken,
-  getAppToken,
-  forgetAppToken,
-  validateToken,
-  revokeToken,
-  helix,
-  helixAsApp,
-  getStream,
-  getChannelInfo,
-  getUserByLogin,
-  getOwnUser,
+  exchangeCode, refreshToken, getAppToken, forgetAppToken, validateToken, revokeToken, helix, getOwnUser,
 };

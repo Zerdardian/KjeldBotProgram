@@ -1,6 +1,6 @@
-<h1>Commands in your channel</h1>
+<h1>Commands in {{channelName}}</h1>
 
-<section class="card">
+<section class="card" {{commandsHidden}}>
   <h2>Add a command</h2>
   <form id="command-add" class="form-row">
     <div class="field">
@@ -18,20 +18,21 @@
     <button type="submit">Add command</button>
   </form>
   <p class="muted">
-    In the text, <code>{user}</code>, <code>{channel}</code> and <code>{count}</code> are filled in.
-    Click <strong>Edit</strong> for the cooldown, who can use it and keywords.
-    You and your moderators can also manage commands in chat:
+    In the text you can use variables like <code>{user}</code>, <code>{touser}</code>,
+    <code>{random:1-6}</code> and <code>{uptime}</code>: click <strong>Edit</strong> to see them all,
+    and for the cooldown, who can use it and keywords.
+    The streamer and their Twitch moderators can also manage commands in chat:
     <code>!command add|edit &lt;name&gt; &lt;text&gt;</code> and
     <code>!command enable|disable|remove &lt;name&gt;</code>.
   </p>
 </section>
 
-<!-- Your commands and the built-in commands side by side (under each other on small
-     screens). On/off, who can use it and how often it was used: on each command's
-     own page (Edit). -->
-<div class="columns">
+<!-- The channel's commands and the built-in commands side by side (under each other on
+     small screens). On/off, who can use it and how often it was used: on each command's
+     own page (Edit). Both need the "commands" permission, like the form above. -->
+<div id="commands" class="columns" {{commandsHidden}}>
   <section class="card">
-    <h2>Your commands</h2>
+    <h2>Commands</h2>
     <p class="muted">
       Viewers who type <code>!commands</code> get a link to this page. They see a read-only list
       with only the commands that are on.
@@ -63,11 +64,11 @@
   </section>
 </div>
 
-<section id="regulars" class="card">
+<section id="regulars" class="card" {{regularsHidden}}>
   <h2>Regulars</h2>
   <p class="muted">
-    Viewers you mark as regular. A command can be limited to them (Edit, then "Who can use it").
-    Your moderators can also use <code>!regular add|remove &lt;name&gt;</code> in chat.
+    Viewers marked as regular. A command can be limited to them (Edit, then "Who can use it").
+    Twitch moderators can also use <code>!regular add|remove &lt;name&gt;</code> in chat.
   </p>
   <form id="regular-add" class="form-row">
     <div class="field">

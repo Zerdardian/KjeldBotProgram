@@ -53,6 +53,14 @@ const BUILT_IN_COMMANDS = [
     editable: ALL_SETTINGS,
   },
   {
+    // Needs the bot to be a moderator: Twitch only tells moderators who follows.
+    name: 'followage', usage: '!followage [name]',
+    does: 'How long you (or someone else) have been following the channel.',
+    says: 'Viewer has been following YourName for 1 year 2 months (since 3 March 2025).',
+    defaults: { cooldown: 5, allowed: ['everyone'], keywords: [] },
+    editable: ALL_SETTINGS,
+  },
+  {
     // No keywords: it needs a name after it.
     name: 'so', usage: '!so <name>',
     does: 'Shoutout: tells chat to check out another streamer.',
