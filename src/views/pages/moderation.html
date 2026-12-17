@@ -1,0 +1,26 @@
+<!-- Moderation filters (src/bot/moderationStore.js and src/bot/moderation.js). The filter
+     cards are built by src/public/js/moderation.js. -->
+<h1>Moderation in {{channelName}}</h1>
+
+<section class="card">
+  <p>
+    The bot checks every chat message against the filters you turn on. The first time someone
+    breaks a rule, the bot deletes the message and says the filter's message. If they do it again
+    within 10 minutes, they also get a timeout. You and your moderators are never checked.
+  </p>
+  <p>
+    To delete messages and give timeouts the bot needs permission: make it a moderator in your
+    channel (type <code>/mod {{botName}}</code> in your chat), or allow "Delete messages" and
+    "Timeouts" with your own login (<a href="/{{login}}/settings">Settings</a>, Bot permissions).
+    <span id="moderation-allowed" class="muted"></span>
+  </p>
+  <p id="moderation-problem" class="notice notice--error notice--inline" role="status" hidden></p>
+</section>
+
+<div id="filters" class="columns"></div>
+
+<section class="card">
+  <h2>What the bot did</h2>
+  <ul id="moderation-recent" class="list"></ul>
+  <p class="muted">Since the bot last started, newest first.</p>
+</section>

@@ -16,6 +16,11 @@ function updateGroups() {
   for (const box of form.elements.group) box.disabled = !groupsOnly;
 }
 
+// The timer's numbers only count when the timer is on.
+function updateTimer() {
+  $('timer-settings').hidden = !form.elements.timerOn.checked;
+}
+
 function updateLength() {
   $('response-length').textContent = form.elements.response.value.length;
 }
@@ -26,6 +31,7 @@ function showParts(command) {
   form.elements.response.required = !isBuiltin;
   $('setting-fixed').hidden = !isBuiltin;
   $('command-remove').hidden = isBuiltin;
+  $('setting-timer').hidden = isBuiltin; // Timers are for custom commands only.
   for (const setting of SETTINGS) $(`setting-${setting}`).hidden = !editable.includes(setting);
 
   // A built-in without "who" setting: say who can use it.
@@ -46,6 +52,12 @@ function fill(command) {
   } else {
     form.elements.response.value = command.response;
     updateLength();
+    // A timer that is off still shows the usual numbers when it is turned on.
+    form.elements.timerOn.checked = command.timer.minutes > 0;
+    form.elements.timerMinutes.value = command.timer.minutes || 15;
+    form.elements.timerMessages.value = command.timer.messages;
+    form.elements.timerLiveOnly.checked = command.timer.liveOnly;
+    updateTimer();
   }
   showParts(command);
 
@@ -73,12 +85,20 @@ async function load() {
 
 form.elements.who.forEach((radio) => radio.addEventListener('change', updateGroups));
 form.elements.response.addEventListener('input', updateLength);
+form.elements.timerOn.addEventListener('change', updateTimer);
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   // Only send what this command has: the API refuses the rest.
   const body = { enabled: form.elements.enabled.checked };
-  if (!isBuiltin) body.response = form.elements.response.value;
+  if (!isBuiltin) {
+    body.response = form.elements.response.value;
+    body.timer = {
+      minutes: form.elements.timerOn.checked ? Number(form.elements.timerMinutes.value) : 0,
+      messages: Number(form.elements.timerMessages.value),
+      liveOnly: form.elements.timerLiveOnly.checked,
+    };
+  }
   if (editable.includes('cooldown')) body.cooldown = Number(form.elements.cooldown.value);
   if (editable.includes('allowed')) {
     body.allowed = form.elements.who.value === 'everyone'

@@ -55,4 +55,13 @@ function checkKeywords(keywords) {
   return clean;
 }
 
-module.exports = { CommandError, GROUPS, checkCooldown, checkAllowed, checkKeywords };
+// True if `keyword` is in `text` as a whole word (or words): "discord" is found in
+// "what's your Discord?", but not in "discordant".
+function containsKeyword(text, keyword) {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu').test(text);
+}
+
+module.exports = {
+  CommandError, GROUPS, checkCooldown, checkAllowed, checkKeywords, containsKeyword,
+};

@@ -1,35 +1,63 @@
+<!-- The dashboard (/<username>/): an overview while you stream. Filled in by
+     src/public/js/home.js from /api/dashboard; a card stays hidden when this user may
+     not see it (moderators get only the parts of their permissions). -->
 <h1>{{heading}}</h1>
 
-<section class="card">
-  <h2>KjeldBot in {{channelName}}</h2>
-  <p>
-    Bot: <strong id="bot-account">-</strong>
-    <span id="bot-status" class="status">loading...</span>
-  </p>
+<section id="setup" class="card notice-card" hidden>
+  <h2>Get started</h2>
+  <p id="setup-text">The bot is not in {{channelName}} yet.</p>
+  <a class="button" href="/{{login}}/settings">Go to Settings</a>
+</section>
 
-  <div id="channel-off" hidden>
-    <p>The bot is not in {{channelName}} yet.</p>
-    <button type="button" id="channel-add" data-needs="owner">Add the bot to my channel</button>
-  </div>
+<div class="columns">
+  <section class="card">
+    <h2>Stream</h2>
+    <p><span id="stream-state" class="status">loading...</span> <span id="stream-uptime" class="muted"></span></p>
+    <dl class="details">
+      <dt>Viewers</dt><dd id="stream-viewers">-</dd>
+      <dt>Category</dt><dd id="stream-game">-</dd>
+      <dt>Title</dt><dd id="stream-title">-</dd>
+    </dl>
+  </section>
 
-  <div id="channel-on" hidden>
+  <section class="card">
+    <h2>Bot</h2>
+    <p>Bot: <strong id="bot-account">-</strong> <span id="bot-status" class="status">-</span></p>
     <p>In {{channelName}}: <span id="channel-state" class="status">-</span></p>
-    <p class="muted" data-needs="owner">Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
-    <p data-needs="settings">Thank viewers for follows, subs, raids and bits, or post to Discord when the stream starts: <a href="/{{login}}/events">Events</a>.</p>
-    <p id="event-warning" class="notice notice--error notice--inline" role="status" data-needs="settings" hidden></p>
-    <button type="button" id="channel-remove" class="button--danger" data-needs="settings">Remove the bot from this channel</button>
-  </div>
+    <ul id="warnings" class="warning-list"></ul>
+    <p data-needs="settings"><a href="/{{login}}/settings">Settings</a></p>
+  </section>
+</div>
+
+<section id="totals-card" class="card" hidden>
+  <h2>At a glance</h2>
+  <ul id="totals" class="stats"></ul>
 </section>
 
-<section id="shared-chat" class="card" data-needs="settings" hidden>
-  <h2>Shared Chat</h2>
-  <p>When the streamer shares their chat with other streamers, Twitch can show the bot's replies in every channel of the session, or only in {{channelName}}.</p>
-  <label class="checkbox">
-    <input type="checkbox" id="shared-chat-own-only">
-    Only show the bot's replies in the streamer's own chat
-  </label>
-  <p class="muted">When this is on, the bot also ignores commands typed in the partners' chats. It needs to be a moderator in the channel for this.</p>
-  <p id="shared-chat-warning" class="notice notice--error notice--inline" role="status" hidden></p>
-</section>
+<div class="columns">
+  <section id="counters-card" class="card" hidden>
+    <h2>Counters</h2>
+    <ul id="dashboard-counters" class="list"></ul>
+    <p><a href="/{{login}}/counters">All counters</a></p>
+  </section>
+
+  <section id="events-card" class="card" hidden>
+    <h2>Recent events</h2>
+    <ul id="dashboard-events" class="list"></ul>
+    <p class="muted">Follows, subs, raids and bits since the bot started. <a href="/{{login}}/events">Events</a></p>
+  </section>
+
+  <section id="moderation-card" class="card" hidden>
+    <h2>Moderation</h2>
+    <ul id="dashboard-moderation" class="list"></ul>
+    <p><a href="/{{login}}/moderation">Moderation</a></p>
+  </section>
+
+  <section id="chat-card" class="card" hidden>
+    <h2>Chat</h2>
+    <ul id="dashboard-chat" class="list"></ul>
+    <p><a href="/{{login}}/chat">Open chat</a></p>
+  </section>
+</div>
 
 {{{managedChannels}}}

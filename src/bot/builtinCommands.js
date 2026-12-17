@@ -69,6 +69,22 @@ const BUILT_IN_COMMANDS = [
     editable: ['cooldown', 'allowed'],
   },
   {
+    // For the links filter (see ./moderation.js). No cooldown: mods may permit several viewers.
+    name: 'permit', usage: '!permit <name>',
+    does: 'Lets one viewer post links for 60 seconds, when the links filter is on.',
+    says: '@mod viewer may post a link in the next 60 seconds.',
+    defaults: { cooldown: 0, allowed: ['moderator'], keywords: [] },
+    editable: ['allowed'],
+  },
+  {
+    // Adding, changing and removing is always for moderators; `allowed` is who may show quotes.
+    name: 'quote', usage: '!quote [number or word]',
+    does: 'Shows a random quote, a numbered one, or one with a word in it. Moderators: !quote add|edit|remove.',
+    says: '#12: "I meant to do that." [Minecraft, 3 March 2026]',
+    defaults: { cooldown: 5, allowed: ['everyone'], keywords: [] },
+    editable: ['cooldown', 'allowed'],
+  },
+  {
     // Always moderators only (and only on/off): otherwise viewers could change commands.
     name: 'command', usage: '!command add|edit|enable|disable|remove <name> [text]',
     does: 'Manage your custom commands from chat.',

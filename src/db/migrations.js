@@ -238,4 +238,100 @@ module.exports = [
       `);
     },
   },
+  {
+    name: 'command timers',
+    up(db) {
+      db.exec(`
+        -- A custom command can also be posted by the bot on its own (see src/bot/timers.js):
+        -- every timer_minutes minutes, once at least timer_messages chat messages were sent
+        -- since its last post. 0 minutes = no timer. timer_live_only 1: only while live.
+        ALTER TABLE commands ADD COLUMN timer_minutes   INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE commands ADD COLUMN timer_messages  INTEGER NOT NULL DEFAULT 5;
+        ALTER TABLE commands ADD COLUMN timer_live_only INTEGER NOT NULL DEFAULT 1;
+      `);
+    },
+  },
+  {
+    name: 'streamer permissions and time zone',
+    up(db) {
+      db.exec(`
+        -- A streamer's own Twitch login with extra permissions (see src/streamerTokens.js),
+        -- asked when they log in: follows without making the bot a moderator, and
+        -- variables like {subs} and {goal}. Tokens are encrypted, like the bot's.
+        CREATE TABLE streamer_tokens (
+          channel_id    TEXT PRIMARY KEY,               -- the streamer's Twitch id
+          login         TEXT NOT NULL,
+          access_token  TEXT NOT NULL,                  -- encrypted
+          refresh_token TEXT NOT NULL,                  -- encrypted
+          scopes        TEXT NOT NULL DEFAULT '[]',     -- JSON list of the permissions given
+          updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- The streamer's time zone, for {time}, {date} and {countdown}. '' = the server's.
+        ALTER TABLE channels ADD COLUMN timezone TEXT NOT NULL DEFAULT '';
+
+        -- Everyone logs in again, so streamers are asked for the new permissions.
+        DELETE FROM sessions;
+      `);
+    },
+  },
+  {
+    name: 'counters and quotes',
+    up(db) {
+      db.exec(`
+        -- Counters, per channel (see src/bot/counterStore.js): !deaths shows one,
+        -- !deaths +1 changes it, {counter:deaths} shows it in any text.
+        CREATE TABLE counters (
+          channel_id TEXT    NOT NULL,
+          name       TEXT    NOT NULL,                       -- without "!", like command names
+          value      INTEGER NOT NULL DEFAULT 0,
+          response   TEXT    NOT NULL DEFAULT '{name}: {value}',
+          allowed    TEXT    NOT NULL DEFAULT '["moderator"]', -- who may change it in chat
+          created_by TEXT    NOT NULL,
+          created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, name)
+        );
+
+        -- Quotes, per channel (see src/bot/quoteStore.js), numbered 1, 2, 3, ...
+        CREATE TABLE quotes (
+          channel_id TEXT    NOT NULL,
+          number     INTEGER NOT NULL,
+          text       TEXT    NOT NULL,
+          game       TEXT    NOT NULL DEFAULT '',             -- the game when it was added
+          added_by   TEXT    NOT NULL,
+          added_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, number)
+        );
+      `);
+      // Moderators who may manage commands may also manage the new counters and quotes.
+      const rows = db.prepare('SELECT rowid, permissions FROM moderators').all();
+      const update = db.prepare('UPDATE moderators SET permissions = ? WHERE rowid = ?');
+      for (const row of rows) {
+        const permissions = JSON.parse(row.permissions);
+        if (!permissions.includes('commands')) continue;
+        const order = ['commands', 'regulars', 'counters', 'quotes', 'chat', 'settings'];
+        const more = [...new Set([...permissions, 'counters', 'quotes'])];
+        update.run(JSON.stringify(order.filter((p) => more.includes(p))), row.rowid);
+      }
+    },
+  },
+  {
+    name: 'moderation filters',
+    up(db) {
+      db.exec(`
+        -- Moderation filters per channel (see src/bot/moderationStore.js): links, caps,
+        -- banned words, emote spam. A row only exists once the streamer changed something:
+        -- until then the defaults in moderationStore.js count (every filter off).
+        CREATE TABLE moderation_filters (
+          channel_id TEXT    NOT NULL,
+          type       TEXT    NOT NULL,              -- see FILTERS in moderationStore.js
+          enabled    INTEGER NOT NULL,
+          settings   TEXT    NOT NULL,              -- JSON, different per type
+          updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, type)
+        );
+      `);
+    },
+  },
 ];

@@ -33,9 +33,16 @@ const editPage = (name) => `${window.location.pathname.replace(/\/+$/, '')}/${en
 
 // The command's name, linking to its own page, with "off" behind it when it is off.
 // (On/off, who can use it and how often it was used: on that page.)
-function nameCell(name, enabled) {
+// timer: a custom command's timer, to show "every 15 min" next to its name.
+function nameCell(name, enabled, timer) {
   const td = cell(undefined, 'command-name');
   td.append(link(`!${name}`, editPage(name)));
+  if (enabled && timer?.minutes > 0) {
+    const every = document.createElement('span');
+    every.className = 'badge badge--timer';
+    every.textContent = `every ${timer.minutes} min`;
+    td.append(' ', every);
+  }
   if (!enabled) {
     const off = document.createElement('span');
     off.className = 'badge';
@@ -63,7 +70,7 @@ function renderCommands(commands) {
     actionsCell.append(actions);
 
     const tr = document.createElement('tr');
-    tr.append(nameCell(command.name, command.enabled), cell(command.response), actionsCell);
+    tr.append(nameCell(command.name, command.enabled, command.timer), cell(command.response), actionsCell);
     return tr;
   });
 

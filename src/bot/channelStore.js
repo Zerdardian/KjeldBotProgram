@@ -1,14 +1,16 @@
 // The channels the bot has been added to, saved in the database (table channels),
 // so the bot rejoins them after a restart.
-// Each channel: { id, login, displayName, addedAt, sharedChatOwnOnly }.
+// Each channel: { id, login, displayName, addedAt, sharedChatOwnOnly, timezone }.
 //   sharedChatOwnOnly  true: during Shared Chat the bot's replies only show in this
 //                      channel's own chat. false: in every channel of the session.
+//   timezone           for {time}, {date} and {countdown}, e.g. "Europe/Amsterdam".
+//                      '' = the time zone of the server.
 
 const { db } = require('../db');
 
 const SELECT = `
   SELECT twitch_id AS id, login, display_name AS displayName, added_at AS addedAt,
-         shared_chat_own_only AS sharedChatOwnOnly
+         shared_chat_own_only AS sharedChatOwnOnly, timezone
   FROM channels`;
 
 // SQLite has no true/false: it stores 1/0. Turn that back into a boolean.
@@ -44,9 +46,16 @@ function setSharedChatOwnOnly(channelId, ownOnly) {
   db.prepare('UPDATE channels SET shared_chat_own_only = ? WHERE twitch_id = ?').run(ownOnly ? 1 : 0, channelId);
 }
 
+// timezone: a name like "Europe/Amsterdam" (checked by the caller), or '' for the server's.
+function setTimezone(channelId, timezone) {
+  db.prepare('UPDATE channels SET timezone = ? WHERE twitch_id = ?').run(timezone, channelId);
+}
+
 // Finds a channel the bot is in by its Twitch name (lowercase). null if it is not in it.
 function findChannelByLogin(login) {
   return toChannel(db.prepare(`${SELECT} WHERE login = ?`).get(String(login).toLowerCase())) || null;
 }
 
-module.exports = { loadChannels, getChannel, addChannel, removeChannel, setSharedChatOwnOnly, findChannelByLogin };
+module.exports = {
+  loadChannels, getChannel, addChannel, removeChannel, setSharedChatOwnOnly, setTimezone, findChannelByLogin,
+};

@@ -78,9 +78,13 @@ function navHtml(user, currentPath, access) {
     [`${me}/`, 'Dashboard'],
     ...(ownChannel ? [
       [`${me}/commands`, 'Commands'],
+      [`${me}/counters`, 'Counters'],
+      [`${me}/quotes`, 'Quotes'],
+      [`${me}/moderation`, 'Moderation'],
       [`${me}/chat`, 'Chat'],
       [`${me}/events`, 'Events'],
       [`${me}/moderators`, 'Moderators'],
+      [`${me}/settings`, 'Settings'],
     ] : []),
     [`${me}/profile`, 'Profile'],
     ...(isAdmin(user.login) ? [['/admin', 'Admin']] : []),
@@ -136,7 +140,10 @@ function footerHtml(user, access) {
 
   if (access && !access.isOwner) {
     const { channel } = access;
-    const labels = { commands: 'Commands', regulars: 'Regulars', chat: 'Chat', settings: 'Bot settings' };
+    const labels = {
+      commands: 'Commands', regulars: 'Regulars', counters: 'Counters', quotes: 'Quotes', moderation: 'Moderation',
+      chat: 'Chat', settings: 'Bot settings',
+    };
     const what = access.permissions.map((p) => labels[p] || p).join(', ') || 'Nothing yet';
     const streamer = card(avatarHtml(channel, 'large'), 'Channel',
       `<strong>${escapeHtml(channel.displayName)}</strong>${twitchLink(channel.login)}`,
@@ -162,8 +169,12 @@ function footerHtml(user, access) {
 const PAGE_PERMISSIONS = [
   ['', 'Dashboard', null],
   ['commands', 'Commands', ['commands', 'regulars']],
+  ['counters', 'Counters', ['counters']],
+  ['quotes', 'Quotes', ['quotes']],
+  ['moderation', 'Moderation', ['moderation']],
   ['chat', 'Chat', ['chat']],
   ['events', 'Events', ['settings']],
+  ['settings', 'Settings', ['settings']],
 ];
 
 // For a moderator on someone else's channel page: a bar saying whose channel this is,

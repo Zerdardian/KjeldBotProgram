@@ -3,11 +3,15 @@
 //
 //   /                     main page: what KjeldBot can do (for everyone)
 //   /admin                bot admins: bot account, start/stop, all channels, allowed accounts
-//   /<username>/          your dashboard: the bot in your channel
+//   /<username>/          your dashboard: the stream, the bot, counters, recent events, ...
+//   /<username>/settings  adding/removing the bot, Shared Chat, time zone, bot permissions
 //   /<username>/profile   your Twitch profile
 //   /<username>/commands  your commands. For everyone else: a read-only list (public,
 //                         because !commands posts this link in chat)
 //   /<username>/commands/<name>  one of your commands: text, cooldown, who, keywords
+//   /<username>/counters  your counters (!deaths, {counter:deaths})
+//   /<username>/quotes    your quotes. For everyone else: a read-only list
+//   /<username>/moderation  moderation filters: links, capital letters, words, emotes
 //   /<username>/chat      your chat, and saying something as the bot
 //   /<username>/events    what the bot says on follows, subs, raids and bits; Discord
 //                         post when the stream starts
@@ -28,6 +32,7 @@ const { findChannelByLogin } = require('./bot/channelStore');
 const { loadToken } = require('./bot/tokenStore');
 const { listCommands, getCommand, normalizeName } = require('./bot/commandStore');
 const { listBuiltins, getBuiltin } = require('./bot/builtinCommands');
+const { listQuotes } = require('./bot/quoteStore');
 
 // Twitch usernames: 4 to 25 letters, digits or underscores.
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{4,25}$/;
@@ -237,6 +242,72 @@ function setupPages(app) {
       });
     })(req, res, next);
   });
+
+  app.get('/:username/counters', channelPage('counters', 'counters', (req, res, user, access) => {
+    sendPage(req, res, {
+      title: access.isOwner ? 'Counters' : `${access.channel.displayName}'s counters`,
+      view: 'counters',
+      values: { channelName: channelName(access) },
+      scripts: ['counters'],
+      access,
+    });
+  }));
+
+  // Your own quotes: the editor. Anyone else: the read-only list of a channel the bot
+  // is in (no login needed). A channel without the bot: 404.
+  app.get('/:username/quotes', (req, res, next) => {
+    const username = req.params.username.toLowerCase();
+    if (!USERNAME_PATTERN.test(username)) return next();
+    const user = req.session.user;
+    const access = accessTo(user, username);
+    if (allows(access, 'quotes')) {
+      return sendPage(req, res, {
+        title: access.isOwner ? 'Quotes' : `${access.channel.displayName}'s quotes`,
+        view: 'quotes',
+        values: { channelName: channelName(access) },
+        scripts: ['quotes'],
+        access,
+      });
+    }
+
+    const channel = findChannelByLogin(username);
+    if (!channel) return next();
+    const day = (sqlTime) => new Date(`${sqlTime.replace(' ', 'T')}Z`)
+      .toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const quotes = listQuotes(channel.id);
+    const rows = quotes.length
+      ? quotes.map((q) => `<tr><td>#${q.number}</td><td>"${escapeHtml(q.text)}"</td><td>${escapeHtml(q.game || '-')}</td>`
+        + `<td>${escapeHtml(day(q.addedAt))}</td></tr>`).join('\n        ')
+      : '<tr><td colspan="4" class="muted">This channel has no quotes yet.</td></tr>';
+    const loginHint = user
+      ? ''
+      : `<p class="muted">Is this your channel? <a href="/auth/twitch?returnTo=${encodeURIComponent(`/${channel.login}/quotes`)}">Log in</a> to edit the quotes.</p>`;
+    sendPage(req, res, {
+      title: `${channel.displayName}'s quotes`,
+      view: 'quotes-public',
+      values: { displayName: channel.displayName, login: channel.login, rows, loginHint },
+    });
+  });
+
+  app.get('/:username/settings', channelPage('settings', 'settings', (req, res, user, access) => {
+    sendPage(req, res, {
+      title: access.isOwner ? 'Settings' : `${access.channel.displayName}'s settings`,
+      view: 'settings',
+      values: { channelName: channelName(access), login: access.channel.login },
+      scripts: ['settings'],
+      access,
+    });
+  }));
+
+  app.get('/:username/moderation', channelPage('moderation', 'moderation', (req, res, user, access) => {
+    sendPage(req, res, {
+      title: access.isOwner ? 'Moderation' : `${access.channel.displayName}'s moderation`,
+      view: 'moderation',
+      values: { channelName: channelName(access), login: access.channel.login, botName: loadToken()?.botLogin || 'yourbot' },
+      scripts: ['moderation'],
+      access,
+    });
+  }));
 
   app.get('/:username/chat', channelPage('chat', 'chat', (req, res, user, access) => {
     sendPage(req, res, {

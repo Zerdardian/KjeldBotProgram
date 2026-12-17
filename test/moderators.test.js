@@ -180,7 +180,7 @@ test('API: the streamer manages the moderator list', async () => {
 
   const list = await json(await app.request('/api/moderators', { as: 'normal' }));
   assert.deepEqual(list.body.moderators.map((m) => m.login), ['other_user']);
-  assert.deepEqual(list.body.permissions, ['commands', 'regulars', 'chat', 'settings']);
+  assert.deepEqual(list.body.permissions, ['commands', 'regulars', 'counters', 'quotes', 'moderation', 'chat', 'settings']);
 
   const put = await json(await app.request('/api/moderators/other_user', {
     as: 'normal', method: 'PUT', body: { permissions: ['commands', 'regulars'] },

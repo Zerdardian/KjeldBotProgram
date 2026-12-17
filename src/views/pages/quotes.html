@@ -1,0 +1,36 @@
+<!-- Quotes (src/bot/quoteStore.js), managed by src/public/js/quotes.js. -->
+<h1>Quotes in {{channelName}}</h1>
+
+<section class="card">
+  <h2>Add a quote</h2>
+  <form id="quote-add" class="form-row">
+    <div class="field field--grow">
+      <label for="quote-text">Quote</label>
+      <input id="quote-text" name="text" placeholder="I meant to do that." maxlength="400" required autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="quote-game">Game (optional)</label>
+      <input id="quote-game" name="game" placeholder="Minecraft" maxlength="100" autocomplete="off">
+    </div>
+    <button type="submit">Add quote</button>
+  </form>
+  <p class="muted">
+    In chat: <code>!quote</code> shows a random quote, <code>!quote 12</code> quote #12, and
+    <code>!quote castle</code> a random one with "castle" in it. Moderators can use
+    <code>!quote add &lt;text&gt;</code> (the current game is saved with it),
+    <code>!quote edit &lt;number&gt; &lt;text&gt;</code> and <code>!quote remove &lt;number&gt;</code>.
+    <code>{quote}</code> in a command text gives a random quote. Viewers see a read-only list on this page.
+  </p>
+</section>
+
+<section class="card">
+  <h2>Quotes</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>#</th><th>Quote</th><th>Game</th><th>Added</th><th><span class="visually-hidden">Actions</span></th></tr>
+      </thead>
+      <tbody id="quote-list"></tbody>
+    </table>
+  </div>
+</section>

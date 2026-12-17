@@ -1,0 +1,46 @@
+<!-- Counters (src/bot/counterStore.js), managed by src/public/js/counters.js. -->
+<h1>Counters in {{channelName}}</h1>
+
+<section class="card">
+  <h2>Add a counter</h2>
+  <form id="counter-add" class="form-row">
+    <div class="field">
+      <label for="counter-name">Name</label>
+      <div class="input-prefix">
+        <span aria-hidden="true">!</span>
+        <input id="counter-name" name="name" placeholder="deaths" maxlength="25" required autocomplete="off"
+               pattern="[A-Za-z0-9_]{1,25}" title="Letters, numbers and _ only (no ! and no spaces)">
+      </div>
+    </div>
+    <div class="field">
+      <label for="counter-value">Starts at</label>
+      <input id="counter-value" name="value" type="number" value="0" step="1">
+    </div>
+    <button type="submit">Add counter</button>
+  </form>
+  <p class="muted">
+    A counter answers to its own name in chat. For a counter called <code>deaths</code>:
+  </p>
+  <dl class="details">
+    <dt><code>!deaths</code></dt><dd>shows it, like "Deaths: 5"</dd>
+    <dt><code>!deaths +1</code>, <code>!deaths -1</code>, <code>!deaths +5</code></dt><dd>adds or takes away (<code>!deaths +</code> is +1)</dd>
+    <dt><code>!deaths =10</code>, <code>!deaths reset</code></dt><dd>sets it, or back to 0</dd>
+  </dl>
+  <p class="muted">
+    Changing it in chat is for moderators by default (Edit to change who). In any command text,
+    <code>{counter:deaths}</code> shows it and <code>{countup:deaths}</code> adds 1 first: a command
+    <code>!died</code> with "RIP! That is death number {countup:deaths}" counts every time it is used.
+  </p>
+</section>
+
+<section class="card">
+  <h2>Counters</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Counter</th><th>Value</th><th>Text</th><th><span class="visually-hidden">Actions</span></th></tr>
+      </thead>
+      <tbody id="counter-list"></tbody>
+    </table>
+  </div>
+</section>

@@ -1,10 +1,14 @@
-// Logging in with Twitch (OAuth "authorization code" flow). Used for two things:
+// Logging in with Twitch (OAuth "authorization code" flow). Used for three things:
 //
 // - Dashboard login (/auth/twitch): who is using the dashboard. Asks for no permissions.
+// - Streamer permissions (/auth/streamer): right after logging in, someone with their
+//   own channel is sent to Twitch once more, to let the bot read followers, subs, goals
+//   and the like with their login (see src/streamerTokens.js). Only asked again when
+//   permissions are missing. Moderators are never asked.
 // - Bot account (/auth/bot, admins only): the one account the bot chats with in every
-//   channel. Asks for chat permissions and saves its tokens in data/bot-token.json.
+//   channel. Asks for chat permissions and saves its tokens in the database.
 //
-// Both go the same way:
+// All go the same way:
 // 1. Send the browser to Twitch to approve.
 // 2. Twitch sends it back to /auth/twitch/callback?code=...
 // 3. The server swaps that code for tokens and asks Twitch which account it is.
@@ -13,7 +17,8 @@ const crypto = require('crypto');
 const { exchangeCode, getOwnUser, revokeToken } = require('./twitch');
 const { loadToken, saveToken, clearToken } = require('./bot/tokenStore');
 const bot = require('./bot/bot');
-const { isAdmin, warnIfNobodyCanLogIn } = require('./access');
+const { isAdmin, isAllowed, warnIfNobodyCanLogIn } = require('./access');
+const streamerTokens = require('./streamerTokens');
 const { canLogIn } = require('./channelAccess');
 const { rememberUser } = require('./moderatorStore');
 const { getKey } = require('./secrets');
@@ -22,8 +27,12 @@ const TWITCH_AUTHORIZE_URL = 'https://id.twitch.tv/oauth2/authorize';
 
 // Permissions the bot account needs: read chat, send chat messages, user:bot: chat
 // as a "chat bot", which keeps replies in the streamer's own chat during Shared Chat,
-// and moderator:read:followers: see who follows a channel it moderates (!followage).
-const BOT_SCOPES = ['user:read:chat', 'user:write:chat', 'user:bot', 'moderator:read:followers'];
+// moderator:read:followers: see who follows a channel it moderates (!followage), and
+// deleting messages and timeouts in channels it moderates (moderation filters).
+const BOT_SCOPES = [
+  'user:read:chat', 'user:write:chat', 'user:bot', 'moderator:read:followers',
+  'moderator:manage:chat_messages', 'moderator:manage:banned_users',
+];
 
 const { sendError } = require('./layout');
 
@@ -91,6 +100,26 @@ function setupAuth(app, port) {
     redirectToTwitch(req, res, 'login', []);
   });
 
+  // Streamer permissions: for someone logged in with their own channel.
+  app.get('/auth/streamer', (req, res) => {
+    const { user } = req.session;
+    if (!user) return res.redirect('/auth/twitch');
+    if (!isAllowed(user.login)) return sendError(req, res, 403, 'Only streamers with their own channel can give the bot permissions.');
+    if (!encryptionReady) {
+      return sendError(req, res, 503, 'Set TOKEN_ENCRYPTION_KEY in .env first (see .env.example) and restart the server.');
+    }
+    redirectToTwitch(req, res, 'streamer', streamerTokens.STREAMER_SCOPES);
+  });
+
+  // Takes the streamer permissions back.
+  app.post('/auth/streamer/disconnect', async (req, res) => {
+    const { user } = req.session;
+    if (!user) return sendError(req, res, 401, 'Log in first.');
+    await streamerTokens.remove(user.id);
+    console.log(`Streamer permissions removed by ${user.login}`);
+    res.redirect(`/${user.login}/settings`);
+  });
+
   // Bot account: admins only.
   // force_verify makes Twitch show its approve screen, with a "not you?" link,
   // so you can pick the bot account instead of the account you are logged in with.
@@ -109,6 +138,12 @@ function setupAuth(app, port) {
     delete req.session.oauthState;
     delete req.session.oauthPurpose;
 
+    // Said no to the streamer permissions: stay logged in, without them. The dashboard
+    // shows what is missing and can ask again.
+    if (error && purpose === 'streamer' && req.session.user) {
+      console.log(`${req.session.user.login} did not give the streamer permissions`);
+      return res.redirect(takeReturnTo(req));
+    }
     if (error) return sendError(req, res, 400, 'The login was cancelled on Twitch. You can try again any time.');
     if (!state || state !== expectedState) {
       return sendError(req, res, 400, 'This login link is not valid (anymore). Please log in again.');
@@ -125,6 +160,7 @@ function setupAuth(app, port) {
     }
 
     if (purpose === 'bot') return finishBotConnect(req, res, tokens, account);
+    if (purpose === 'streamer') return finishStreamer(req, res, tokens, account);
     return finishLogin(req, res, account);
   });
 
@@ -150,8 +186,33 @@ function setupAuth(app, port) {
       }
       req.session.user = user;
       console.log(`Logged in: ${user.login}`);
+      // A streamer without (all) the permissions: ask Twitch for them first.
+      if (isAllowed(user.login) && encryptionReady && !streamerTokens.hasAll(user.id)) {
+        req.session.returnTo = returnTo;
+        return res.redirect('/auth/streamer');
+      }
       res.redirect(returnTo);
     });
+  }
+
+  // Where to go after the streamer permissions, and forget it.
+  function takeReturnTo(req) {
+    const returnTo = req.session.returnTo || `/${req.session.user.login}/`;
+    delete req.session.returnTo;
+    return returnTo;
+  }
+
+  function finishStreamer(req, res, tokens, account) {
+    const { user } = req.session;
+    if (!user) return sendError(req, res, 401, 'Log in first.');
+    // Twitch uses the account the browser is logged in with there; it must be the same.
+    if (account.id !== user.id) {
+      return sendError(req, res, 400, `Twitch gave permissions for ${account.displayName}, but you are logged in here as `
+        + `${user.displayName}. Log out on Twitch, log in there as ${user.displayName}, and try again.`);
+    }
+    streamerTokens.save(user, tokens);
+    console.log(`Streamer permissions given by ${user.login}: ${(tokens.scope || []).join(', ') || 'none'}`);
+    res.redirect(takeReturnTo(req));
   }
 
   async function finishBotConnect(req, res, tokens, account) {

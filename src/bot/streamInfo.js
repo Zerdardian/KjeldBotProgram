@@ -1,20 +1,28 @@
 // Information about a channel from the Twitch API, for the built-in commands (!uptime,
-// !game, !title, !followage) and variables ({uptime}, {game}, {title}, {followage}).
+// !game, !title, !followage) and the variables in command texts ({uptime}, {subs}, ...).
 //
-// createStreamInfo(api) gets the bot's own api(method, path) function (see ./bot.js),
-// so it uses the bot account's token. Results are kept for CACHE_MS, so a busy chat
-// does not ask Twitch the same thing many times.
+// createStreamInfo(api, { streamerApi, recentEvents }):
+//   api(method, path)    the bot's own Twitch calls (see ./bot.js), with the bot's token
+//   streamerApi(...)     calls with the streamer's own login (see src/streamerTokens.js),
+//                        for what Twitch only shows the streamer: subs, goals, chatters,
+//                        hype train, bits leaderboard. Without that permission these say
+//                        "the streamer has not given the bot this permission".
+//   recentEvents(id)     the channel's recent follows, subs and raids (./channelEvents.js)
+// Results are kept for CACHE_MS, so a busy chat does not ask Twitch the same thing many
+// times.
 //
-// !followage needs more than the rest: Twitch only tells moderators (and the streamer)
-// who follows a channel. So the bot must be a moderator in the channel, and the bot
-// account needs the moderator:read:followers permission (connected after v0.6.0).
+// Followers (!followage): with the streamer's permission, or else the bot must be a
+// moderator in the channel (with the bot account connected after v0.6.0).
 
 const CACHE_MS = 30 * 1000;
 
 // Twitch refused, e.g. because the bot is not a moderator. The message can go in chat.
 class StreamInfoError extends Error {}
 
-function createStreamInfo(api) {
+const NO_PERMISSION = 'the streamer has not given the bot this permission yet (Settings, Bot permissions)';
+const CLIP_DAYS = 30; // {lastclip}: the newest clip of the last 30 days.
+
+function createStreamInfo(api, { streamerApi = null, recentEvents = () => [] } = {}) {
   const cache = new Map(); // key -> { value, until }
 
   async function cached(key, load) {
@@ -35,13 +43,48 @@ function createStreamInfo(api) {
     return (await response.json()).data;
   }
 
-  return {
+  // The whole answer, as the bot. 404 gives null (e.g. no stream schedule).
+  async function getJson(path) {
+    const response = await api('GET', path);
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      const error = new Error(`Twitch API ${path.split('?')[0]} failed: ${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+    return response.json();
+  }
+
+  // The whole answer, with the streamer's own login and permission `scope`.
+  async function asStreamer(channelId, scope, path) {
+    const response = streamerApi ? await streamerApi(channelId, scope, 'GET', path) : null;
+    if (!response) throw new StreamInfoError(NO_PERMISSION);
+    if (!response.ok) throw new Error(`Twitch API ${path.split('?')[0]} failed: ${response.status}`);
+    return response.json();
+  }
+
+  const id = encodeURIComponent;
+
+  const info = {
+    // The current stream ({ started_at, viewer_count, ... }), or null when offline.
+    stream(channelId) {
+      return cached(`stream:${channelId}`, async () => (await getData(`/streams?user_id=${id(channelId)}`))[0] || null);
+    },
+
     // When the current stream started (a Date), or null when the channel is offline.
-    liveSince(channelId) {
-      return cached(`live:${channelId}`, async () => {
-        const [stream] = await getData(`/streams?user_id=${encodeURIComponent(channelId)}`);
-        return stream ? new Date(stream.started_at) : null;
-      });
+    async liveSince(channelId) {
+      const stream = await info.stream(channelId);
+      return stream ? new Date(stream.started_at) : null;
+    },
+
+    // Viewers right now, or null when offline.
+    async viewers(channelId) {
+      return (await info.stream(channelId))?.viewer_count ?? null;
+    },
+
+    // How many follow the channel. Twitch tells everyone the total.
+    followers(channelId) {
+      return cached(`followers:${channelId}`, async () => (await getJson(`/channels/followers?broadcaster_id=${id(channelId)}&first=1`)).total);
     },
 
     // The channel's game (category) and title, also when offline: { game, title }.
@@ -56,27 +99,109 @@ function createStreamInfo(api) {
     user(login) {
       return cached(`user:${login.toLowerCase()}`, async () => {
         const [user] = await getData(`/users?login=${encodeURIComponent(login)}`);
-        return user ? { id: user.id, login: user.login, displayName: user.display_name } : null;
+        return user ? { id: user.id, login: user.login, displayName: user.display_name, createdAt: new Date(user.created_at) } : null;
       });
     },
 
+    // A Twitch account by id, like user(login).
+    userById(userId) {
+      return cached(`userid:${userId}`, async () => {
+        const [user] = await getData(`/users?id=${id(userId)}`);
+        return user ? { id: user.id, login: user.login, displayName: user.display_name, createdAt: new Date(user.created_at) } : null;
+      });
+    },
+
+    // The next planned stream on the channel's Twitch schedule: { start, title, category },
+    // or null when there is none.
+    schedule(channelId) {
+      return cached(`schedule:${channelId}`, async () => {
+        const answer = await getJson(`/schedule?broadcaster_id=${id(channelId)}&first=5`);
+        const next = (answer?.data?.segments || []).find((segment) => !segment.canceled_until);
+        return next ? { start: new Date(next.start_time), title: next.title, category: next.category?.name || '' } : null;
+      });
+    },
+
+    // The address of the newest clip of the last CLIP_DAYS days, or null.
+    lastClip(channelId) {
+      return cached(`clip:${channelId}`, async () => {
+        const since = new Date(Date.now() - CLIP_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const clips = await getData(`/clips?broadcaster_id=${id(channelId)}&started_at=${id(since)}&first=100`);
+        const newest = clips.sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        return newest ? newest.url : null;
+      });
+    },
+
+    // The address of the last broadcast (VOD), or null.
+    lastVod(channelId) {
+      return cached(`vod:${channelId}`, async () => (await getData(`/videos?user_id=${id(channelId)}&type=archive&first=1`))[0]?.url || null);
+    },
+
+    // The newest follow/sub/raid the bot saw (since it started): the user's name, or null.
+    // types: e.g. ['sub', 'resub', 'giftsub'].
+    lastEvent(channelId, types) {
+      return recentEvents(channelId).find((event) => types.includes(event.type))?.user || null;
+    },
+
+    // ----- With the streamer's permission -----
+
+    // People in chat: { total, names }.
+    chatters(channelId) {
+      return cached(`chatters:${channelId}`, async () => {
+        const answer = await asStreamer(channelId, 'moderator:read:chatters',
+          `/chat/chatters?broadcaster_id=${id(channelId)}&moderator_id=${id(channelId)}&first=1000`);
+        return { total: answer.total, names: answer.data.map((chatter) => chatter.user_name) };
+      });
+    },
+
+    // How many subscribers (Twitch counts the streamer too).
+    subs(channelId) {
+      return cached(`subs:${channelId}`, async () => (await asStreamer(channelId, 'channel:read:subscriptions',
+        `/subscriptions?broadcaster_id=${id(channelId)}&first=1`)).total);
+    },
+
+    // A viewer's sub tier ('1000', '2000', '3000'), or null when not subscribed.
+    subTier(channelId, userId) {
+      return cached(`subtier:${channelId}:${userId}`, async () => (await asStreamer(channelId, 'channel:read:subscriptions',
+        `/subscriptions?broadcaster_id=${id(channelId)}&user_id=${id(userId)}`)).data[0]?.tier || null);
+    },
+
+    // The channel's creator goals: [{ type, current_amount, target_amount, description }].
+    goals(channelId) {
+      return cached(`goals:${channelId}`, async () => (await asStreamer(channelId, 'channel:read:goals',
+        `/goals?broadcaster_id=${id(channelId)}`)).data);
+    },
+
+    // The hype train going on now ({ level, progress, goal, ... }), or null.
+    hypeTrain(channelId) {
+      return cached(`hypetrain:${channelId}`, async () => (await asStreamer(channelId, 'channel:read:hype_train',
+        `/hypetrain/status?broadcaster_id=${id(channelId)}`)).data?.[0]?.current || null);
+    },
+
+    // The top 3 cheerers of all time: [{ user_name, score, rank }].
+    topBits(channelId) {
+      return cached(`bits:${channelId}`, async () => (await asStreamer(channelId, 'bits:read',
+        '/bits/leaderboard?count=3&period=all')).data);
+    },
+
     // Since when userId follows the channel (a Date), or null when they do not follow it.
+    // With the streamer's permission if given, or else as the bot (as a moderator).
     followedAt(channelId, userId) {
       return cached(`follow:${channelId}:${userId}`, async () => {
+        const path = `/channels/followers?broadcaster_id=${id(channelId)}&user_id=${id(userId)}`;
         try {
-          const [follow] = await getData(
-            `/channels/followers?broadcaster_id=${encodeURIComponent(channelId)}&user_id=${encodeURIComponent(userId)}`,
-          );
+          const asOwner = streamerApi ? await streamerApi(channelId, 'moderator:read:followers', 'GET', path) : null;
+          const [follow] = asOwner?.ok ? (await asOwner.json()).data : await getData(path);
           return follow ? new Date(follow.followed_at) : null;
         } catch (err) {
           if (err.status === 401 || err.status === 403) {
-            throw new StreamInfoError('I need to be a moderator here to see followers (and an admin may need to reconnect the bot account).');
+            throw new StreamInfoError('I need to be a moderator here to see followers, or the streamer can give me permission in Settings.');
           }
           throw err;
         }
       });
     },
   };
+  return info;
 }
 
 // ---------- Turning times into text ----------

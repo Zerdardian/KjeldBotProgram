@@ -8,6 +8,10 @@
 //   allowed   who may use it: ['everyone'], or groups from GROUPS, e.g. ['moderator', 'vip'].
 //             [] = only the streamer. The streamer can always use their own commands.
 //   keywords  words that also trigger it without "!", e.g. ['discord']
+//   timer     the bot also posts it on its own: { minutes, messages, liveOnly }, every
+//             `minutes` minutes once `messages` chat messages came in since its last
+//             post; liveOnly: only while the stream is live. minutes 0 = no timer.
+//             See ./timers.js.
 
 const { db } = require('../db');
 const { BUILT_IN_NAMES } = require('./builtinCommands');
@@ -17,6 +21,9 @@ const {
 
 const NAME_PATTERN = /^[a-z0-9_]{1,25}$/;
 const MAX_RESPONSE_LENGTH = 500; // Twitch's limit for one chat message.
+const MIN_TIMER_MINUTES = 1;
+const MAX_TIMER_MINUTES = 1440; // A day.
+const MAX_TIMER_MESSAGES = 1000;
 // Names the bot already uses itself (see ./builtinCommands.js).
 const RESERVED_NAMES = new Set(BUILT_IN_NAMES);
 
@@ -39,6 +46,22 @@ function checkResponse(response) {
   return clean;
 }
 
+// { minutes, messages, liveOnly } -> the same, checked. Missing parts keep `current`.
+function checkTimer(timer, current) {
+  if (!timer || typeof timer !== 'object' || Array.isArray(timer)) {
+    throw new CommandError('timer must look like { "minutes": 15, "messages": 5, "liveOnly": true }.');
+  }
+  const minutes = Number(timer.minutes ?? current.minutes);
+  if (!Number.isInteger(minutes) || (minutes !== 0 && (minutes < MIN_TIMER_MINUTES || minutes > MAX_TIMER_MINUTES))) {
+    throw new CommandError(`The timer must be a whole number of minutes, from ${MIN_TIMER_MINUTES} to ${MAX_TIMER_MINUTES} (0 = off).`);
+  }
+  const messages = Number(timer.messages ?? current.messages);
+  if (!Number.isInteger(messages) || messages < 0 || messages > MAX_TIMER_MESSAGES) {
+    throw new CommandError(`The chat messages between timer posts must be a whole number, from 0 to ${MAX_TIMER_MESSAGES}.`);
+  }
+  return { minutes, messages, liveOnly: Boolean(timer.liveOnly ?? current.liveOnly) };
+}
+
 const toCommand = (row) => row && {
   name: row.name,
   response: row.response,
@@ -46,6 +69,7 @@ const toCommand = (row) => row && {
   cooldown: row.cooldown_seconds,
   allowed: JSON.parse(row.allowed),
   keywords: JSON.parse(row.keywords),
+  timer: { minutes: row.timer_minutes, messages: row.timer_messages, liveOnly: row.timer_live_only === 1 },
   useCount: row.use_count,
   createdBy: row.created_by,
   createdAt: row.created_at,
@@ -68,6 +92,10 @@ function mustExist(result, name) {
 function addCommand(channelId, name, response, createdBy) {
   name = normalizeName(name);
   if (RESERVED_NAMES.has(name)) throw new CommandError(`!${name} is a built-in command and cannot be used.`);
+  // A counter (./counterStore.js) answers to its own name in chat.
+  if (db.prepare('SELECT 1 FROM counters WHERE channel_id = ? AND name = ?').get(channelId, name)) {
+    throw new CommandError(`!${name} is already a counter: pick another name.`);
+  }
   response = checkResponse(response);
   try {
     db.prepare('INSERT INTO commands (channel_id, name, response, created_by) VALUES (?, ?, ?, ?)')
@@ -83,7 +111,7 @@ function addCommand(channelId, name, response, createdBy) {
 }
 
 // Changes one or more settings of a command. changes: any of
-// { response, enabled, cooldown, allowed, keywords }. Everything is checked first, so a
+// { response, enabled, cooldown, allowed, keywords, timer }. Everything is checked first, so a
 // bad value changes nothing.
 function updateCommand(channelId, name, changes) {
   name = normalizeName(name);
@@ -93,8 +121,16 @@ function updateCommand(channelId, name, changes) {
   if (changes.cooldown !== undefined) columns.cooldown_seconds = checkCooldown(changes.cooldown);
   if (changes.allowed !== undefined) columns.allowed = JSON.stringify(checkAllowed(changes.allowed));
   if (changes.keywords !== undefined) columns.keywords = JSON.stringify(checkKeywords(changes.keywords));
+  if (changes.timer !== undefined) {
+    const current = getCommand(channelId, name);
+    if (!current) throw new CommandError(`Command !${name} does not exist.`, 404);
+    const timer = checkTimer(changes.timer, current.timer);
+    columns.timer_minutes = timer.minutes;
+    columns.timer_messages = timer.messages;
+    columns.timer_live_only = timer.liveOnly ? 1 : 0;
+  }
   if (Object.keys(columns).length === 0) {
-    throw new CommandError('Nothing to change: send response, enabled, cooldown, allowed and/or keywords.');
+    throw new CommandError('Nothing to change: send response, enabled, cooldown, allowed, keywords and/or timer.');
   }
 
   // The column names come from the code above, never from the request.
@@ -111,6 +147,12 @@ const setEnabled = (channelId, name, enabled) => updateCommand(channelId, name, 
 function removeCommand(channelId, name) {
   name = normalizeName(name);
   mustExist(db.prepare('DELETE FROM commands WHERE channel_id = ? AND name = ?').run(channelId, name), name);
+}
+
+// The commands of a channel with a timer that is on (see ./timers.js).
+function listTimers(channelId) {
+  return db.prepare('SELECT * FROM commands WHERE channel_id = ? AND enabled = 1 AND timer_minutes > 0 ORDER BY name')
+    .all(channelId).map(toCommand);
 }
 
 // Counts one use and returns the new total (for {count}).
@@ -132,4 +174,5 @@ module.exports = {
   setEnabled,
   removeCommand,
   recordUse,
+  listTimers,
 };

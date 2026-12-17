@@ -159,12 +159,14 @@ test('streamInfo asks the right Twitch endpoints and caches answers for 30 secon
     '/streams': { data: [{ started_at: '2026-12-17T18:55:00Z' }] },
     '/channels/followers': { data: [{ followed_at: '2025-03-03T12:00:00Z' }] },
     '/channels': { data: [{ game_name: 'Minecraft', title: 'Castle' }] },
-    '/users': { data: [{ id: '11', login: 'friend', display_name: 'Friend' }] },
+    '/users': { data: [{ id: '11', login: 'friend', display_name: 'Friend', created_at: '2020-01-02T00:00:00Z' }] },
   });
   const info = createStreamInfo(api);
   assert.deepEqual(await info.liveSince('100'), new Date('2026-12-17T18:55:00Z'));
   assert.deepEqual(await info.channel('100'), { game: 'Minecraft', title: 'Castle' });
-  assert.deepEqual(await info.user('Friend'), { id: '11', login: 'friend', displayName: 'Friend' });
+  assert.deepEqual(await info.user('Friend'), {
+    id: '11', login: 'friend', displayName: 'Friend', createdAt: new Date('2020-01-02T00:00:00Z'),
+  });
   assert.deepEqual(await info.followedAt('100', '11'), new Date('2025-03-03T12:00:00Z'));
   assert.deepEqual(calls, [
     '/streams?user_id=100',

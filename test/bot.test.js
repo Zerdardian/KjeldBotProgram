@@ -20,7 +20,8 @@ global.fetch = async (url, options = {}) => {
     return Response.json({ access_token: 'app-token', expires_in: 3600 });
   }
   const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;
-  const token = options.headers?.Authorization === 'Bearer app-token' ? 'app' : 'bot';
+  const tokens = { 'Bearer app-token': 'app', 'Bearer streamer-b': 'streamer' };
+  const token = tokens[options.headers?.Authorization] || 'bot';
   const call = { url, method: options.method, body, token, refused: false };
   apiCalls.push(call);
   if (url.includes('/eventsub/subscriptions') && options.method === 'POST') {
@@ -30,6 +31,11 @@ global.fetch = async (url, options = {}) => {
     return Response.json({ data: [{ id: `sub-${channel}-${body.type}` }] }, { status: 202 });
   }
   if (url.includes('/eventsub/subscriptions')) return new Response(null, { status: 204 });
+  // Moderating: the bot is a moderator in 100, not in 200 (there only the streamer's login works).
+  if (url.includes('/moderation/')) {
+    if (token === 'bot' && url.includes('broadcaster_id=200')) return new Response('{"message":"not a moderator"}', { status: 403 });
+    return url.includes('/moderation/chat') ? new Response(null, { status: 204 }) : Response.json({ data: [{}] });
+  }
   if (url.includes('/channels?broadcaster_id=')) {
     return Response.json({ data: [{ game_name: 'Chess', title: 'Big tournament' }] });
   }
@@ -230,6 +236,50 @@ test('the bot joins channels, reads chat, answers and leaves', async (t) => {
     const { recentEvents } = require('../src/bot/channelEvents');
     assert.equal(recentEvents(A.id)[0].test, true);
     assert.match((await bot.testEvent(B, 'follow', 'X')).skipped, /off/);
+  });
+
+  await t.test('moderation: delete and warn, then a timeout; as the bot, or else as the streamer', async () => {
+    const moderationStore = require('../src/bot/moderationStore');
+    const streamerTokens = require('../src/streamerTokens');
+    moderationStore.updateFilter(A.id, 'links', { enabled: true });
+    moderationStore.updateFilter(B.id, 'links', { enabled: true });
+    streamerTokens.save({ id: B.id, login: B.login }, {
+      access_token: 'streamer-b', refresh_token: 'r', scope: ['moderator:manage:chat_messages', 'moderator:manage:banned_users'],
+    });
+    const modCalls = () => apiCalls.filter((c) => c.url.includes('/moderation/'));
+    const before = modCalls().length;
+
+    // Channel A: the bot is a moderator.
+    lastSocket().receive('notification', chatEvent('100', 'Spammer', '66', '!ping cheap-followers.com'), 'channel.chat.message');
+    await tick();
+    const [deleted] = modCalls().slice(before);
+    assert.equal(deleted.method, 'DELETE');
+    assert.match(deleted.url, /broadcaster_id=100&moderator_id=7&message_id=/);
+    assert.equal(sentMessages().at(-1), '100: Spammer, please ask a moderator before posting links.');
+    assert.notEqual(sentMessages().at(-2), '100: Pong!', 'a caught message is not answered as a command');
+
+    lastSocket().receive('notification', chatEvent('100', 'Spammer', '66', 'again cheap-followers.com'), 'channel.chat.message');
+    await tick();
+    const ban = modCalls().at(-1);
+    assert.equal(ban.method, 'POST');
+    assert.deepEqual(ban.body, { data: { user_id: '66', duration: 60, reason: 'Links filter (KjeldBot)' } });
+    assert.deepEqual(bot.moderationStatus(A.id).recent.map((r) => r.action), ['timeout of 60 s', 'deleted, warned']);
+
+    // Channel B: the bot is no moderator: refused, then the streamer's login works.
+    lastSocket().receive('notification', chatEvent('200', 'Spammer', '66', 'cheap-followers.com'), 'channel.chat.message');
+    await tick();
+    const asStreamer = apiCalls.filter((c) => c.url.includes('/moderation/') && c.token === 'streamer');
+    assert.equal(asStreamer.length, 1);
+    assert.match(asStreamer[0].url, /broadcaster_id=200&moderator_id=200&/);
+    assert.equal(bot.moderationStatus(B.id).problem, null);
+    assert.equal(bot.moderationStatus(B.id).recent[0].action, 'deleted, warned');
+
+    // Moderators are never checked.
+    const modEvent = chatEvent('100', 'Mod', '55', 'look at cheap-followers.com');
+    modEvent.event.badges = [{ set_id: 'moderator' }];
+    lastSocket().receive('notification', modEvent, 'channel.chat.message');
+    await tick();
+    assert.equal(bot.moderationStatus(A.id).recent.length, 2);
   });
 
   await t.test('users only see their own channel; admins see all', () => {

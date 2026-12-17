@@ -14,10 +14,13 @@ const { CommandError } = require('./bot/commandStore');
 const { normalizeLogin } = require('./bot/regularStore');
 
 // What a moderator can be allowed to do, in this order on the page.
-const PERMISSIONS = ['commands', 'regulars', 'chat', 'settings'];
+const PERMISSIONS = ['commands', 'regulars', 'counters', 'quotes', 'moderation', 'chat', 'settings'];
 const PERMISSION_LABELS = {
   commands: 'Commands',
   regulars: 'Regulars',
+  counters: 'Counters',
+  quotes: 'Quotes',
+  moderation: 'Moderation',
   chat: 'Chat',
   settings: 'Bot settings',
 };

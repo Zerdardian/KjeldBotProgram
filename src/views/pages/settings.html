@@ -1,0 +1,65 @@
+<!-- /<username>/settings: the bot in the channel, Shared Chat, time zone and the
+     streamer's bot permissions. Filled in by src/public/js/settings.js. -->
+<h1>Settings for {{channelName}}</h1>
+
+<section class="card">
+  <h2>KjeldBot in {{channelName}}</h2>
+  <p>
+    Bot: <strong id="bot-account">-</strong>
+    <span id="bot-status" class="status">loading...</span>
+  </p>
+
+  <div id="channel-off" hidden>
+    <p>The bot is not in {{channelName}} yet.</p>
+    <button type="button" id="channel-add" data-needs="owner">Add the bot to my channel</button>
+  </div>
+
+  <div id="channel-on" hidden>
+    <p>In {{channelName}}: <span id="channel-state" class="status">-</span></p>
+    <p class="muted" data-needs="owner">Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
+    <p id="event-warning" class="notice notice--error notice--inline" role="status" data-needs="settings" hidden></p>
+    <button type="button" id="channel-remove" class="button--danger" data-needs="settings">Remove the bot from this channel</button>
+  </div>
+</section>
+
+<section id="shared-chat" class="card" data-needs="settings" hidden>
+  <h2>Shared Chat</h2>
+  <p>When the streamer shares their chat with other streamers, Twitch can show the bot's replies in every channel of the session, or only in {{channelName}}.</p>
+  <label class="checkbox">
+    <input type="checkbox" id="shared-chat-own-only">
+    Only show the bot's replies in the streamer's own chat
+  </label>
+  <p class="muted">When this is on, the bot also ignores commands typed in the partners' chats. It needs to be a moderator in the channel for this.</p>
+  <p id="shared-chat-warning" class="notice notice--error notice--inline" role="status" hidden></p>
+</section>
+
+<section id="permissions" class="card" hidden>
+  <h2>Bot permissions</h2>
+  <p>
+    Some things Twitch only shows to you as the streamer. With your permission the bot can use them:
+    follow messages without making the bot a moderator, and variables like <code>{subs}</code> and <code>{goal}</code>
+    in your <a href="/{{login}}/commands">commands</a>.
+  </p>
+  <ul id="permission-list" class="list"></ul>
+  <div class="actions">
+    <a href="/auth/streamer" id="permissions-give" class="button">Give permissions</a>
+    <form method="post" action="/auth/streamer/disconnect" id="permissions-remove">
+      <button type="submit" class="button--danger">Take permissions back</button>
+    </form>
+  </div>
+  <p class="muted">Twitch asks you on the next page. You can also take them back on Twitch: Settings &gt; Connections.</p>
+</section>
+
+<section id="timezone-card" class="card" data-needs="settings" hidden>
+  <h2>Time zone</h2>
+  <p>Used for <code>{time}</code>, <code>{date}</code>, <code>{countdown:...}</code> and <code>{schedule}</code> in command texts.</p>
+  <form id="timezone-form" class="form-row">
+    <div class="field">
+      <label for="timezone">Time zone</label>
+      <input id="timezone" name="timezone" list="timezones" autocomplete="off" placeholder="Europe/Amsterdam">
+    </div>
+    <button type="submit">Save</button>
+  </form>
+  <datalist id="timezones"></datalist>
+  <p class="muted">Empty: the time zone of the server (<span id="server-timezone">-</span>).</p>
+</section>

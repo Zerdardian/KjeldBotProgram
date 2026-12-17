@@ -405,6 +405,71 @@
   vertical-align: middle;
 }
 
+/* "every 15 min" behind a command with a timer, and "given" behind a bot permission. */
+.badge--timer,
+.badge--on {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* The number of a counter on the Counters page. */
+.counter-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Dashboard ---------- */
+
+/* "At a glance": big numbers that link to their page. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stat a {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.stat a:hover {
+  background: var(--color-surface-alt);
+}
+
+.stat__value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__label {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+/* Warnings on the Bot card (events Twitch does not send, moderation problems, ...). */
+.warning-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The "Get started" card when the bot is not in your channel yet. */
+.notice-card {
+  border-color: var(--color-primary);
+}
+
 /* ---------- Buttons ---------- */
 .button,
 button {

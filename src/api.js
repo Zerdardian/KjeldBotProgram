@@ -3,16 +3,19 @@
 //   GET  /api/status     public: dashboard version, uptime and bot state
 //   GET  /api/me         logged in only: the Twitch account you are logged in with, and
 //                        the channels you help manage as a moderator
+//   GET    /api/dashboard    any access: everything for the dashboard you may see (stream,
+//                            bot, counters, recent events, moderation, totals)
 //   GET    /api/bot          any access: bot status, and the bot in the channel
 //   POST   /api/bot/channel  owner: add the bot to your own channel
-//   PUT    /api/bot/channel  settings: { "sharedChatOwnOnly": true|false }
+//   PUT    /api/bot/channel  settings: any of { "sharedChatOwnOnly": true|false,
+//                            "timezone": "Europe/Amsterdam" ('' = the server's) }
 //   DELETE /api/bot/channel  settings: remove the bot from the channel
 //   POST   /api/bot/say      chat: send { "message": "..." } as the bot in the channel
 //   GET    /api/commands          commands: the custom commands of the channel
 //   POST   /api/commands          commands: add { "name": "discord", "response": "..." }
 //   GET    /api/commands/:name    commands: one command, with all its settings
 //   PUT    /api/commands/:name    commands: change any of { "response", "enabled", "cooldown",
-//                                 "allowed", "keywords" } (see src/bot/commandStore.js)
+//                                 "allowed", "keywords", "timer" } (see src/bot/commandStore.js)
 //   DELETE /api/commands/:name    commands: remove a command
 //   GET    /api/builtins          commands: the built-in commands, with the channel's settings
 //   GET    /api/builtins/:name    commands: one built-in, with the channel's settings
@@ -21,11 +24,22 @@
 //   GET    /api/regulars          regulars: the regulars of the channel
 //   POST   /api/regulars          regulars: add { "login": "someviewer" }
 //   DELETE /api/regulars/:login   regulars: remove a regular
+//   GET    /api/counters          counters: the counters of the channel
+//   POST   /api/counters          counters: add { "name": "deaths", "value": 0, "response": "Deaths: {value}" }
+//   PUT    /api/counters/:name    counters: change any of { "value", "response", "allowed" }
+//   POST   /api/counters/:name/add counters: add { "amount": 1 } (or -1, 5, ...)
+//   DELETE /api/counters/:name    counters: remove a counter
+//   GET    /api/quotes            quotes: the quotes of the channel
+//   POST   /api/quotes            quotes: add { "text": "...", "game": "Minecraft" }
+//   PUT    /api/quotes/:number    quotes: change any of { "text", "game" }
+//   DELETE /api/quotes/:number    quotes: remove a quote
 //   GET    /api/events            settings: what the bot says on follows, subs, raids, bits and
 //                                 going live, and the channel's recent events
 //   PUT    /api/events/:type      settings: change any of { "enabled", "message", "minAmount",
 //                                 "discordWebhook" } (see src/bot/eventStore.js)
 //   POST   /api/events/:type/test settings: answer a made-up event, as a real one would be
+//   GET    /api/moderation        moderation: the filters, what the bot did, and problems
+//   PUT    /api/moderation/:type  moderation: change a filter (see src/bot/moderationStore.js)
 //   GET    /api/moderators        owner: your dashboard moderators
 //   POST   /api/moderators        owner: add { "login": "somemod", "permissions": ["commands"] }
 //   PUT    /api/moderators/:login owner: change { "permissions": [...] }
@@ -51,8 +65,13 @@ const bot = require('./bot/bot');
 const { isAdmin, isAllowed, listAllowed, addAllowed, removeAllowed } = require('./access');
 const { accessTo, allows } = require('./channelAccess');
 const moderators = require('./moderatorStore');
+const counters = require('./bot/counterStore');
+const quotes = require('./bot/quoteStore');
+const moderationStore = require('./bot/moderationStore');
 const commands = require('./bot/commandStore');
-const { getChannel } = require('./bot/channelStore');
+const { getChannel, setTimezone } = require('./bot/channelStore');
+const { isTimeZone, serverTimeZone } = require('./bot/timeText');
+const streamerTokens = require('./streamerTokens');
 const regulars = require('./bot/regularStore');
 const builtins = require('./bot/builtinCommands');
 const eventStore = require('./bot/eventStore');
@@ -113,6 +132,9 @@ function botStatusFor(user, access) {
   return {
     ...status,
     isAdmin: admin,
+    serverTimeZone: serverTimeZone(),
+    // The streamer's own permissions for the bot (see src/streamerTokens.js): only for them.
+    ...(access.isOwner && isAllowed(user.login) && { streamerPermissions: streamerTokens.permissionList(access.channel.id) }),
     access: { channel: access.channel, isOwner: access.isOwner, permissions: access.permissions },
   };
 }
@@ -135,6 +157,41 @@ router.get('/me', requireLogin, (req, res) => {
   });
 });
 
+// The dashboard (/<username>/) in one answer: only the parts this user may see.
+router.get('/dashboard', forChannel('any'), async (req, res) => {
+  const { access } = req;
+  const channelId = access.channel.id;
+  const may = (permission) => allows(access, permission);
+  const status = botStatusFor(req.session.user, access);
+  const messages = status.myChannel?.messages;
+  if (status.myChannel) delete status.myChannel.messages;
+
+  const totals = {};
+  if (may('commands')) {
+    const list = commands.listCommands(channelId);
+    totals.commands = list.length;
+    totals.timers = list.filter((c) => c.enabled && c.timer.minutes > 0).length;
+  }
+  if (may('counters')) totals.counters = counters.listCounters(channelId).length;
+  if (may('quotes')) totals.quotes = quotes.listQuotes(channelId).length;
+  if (may('regulars')) totals.regulars = regulars.listRegulars(channelId).length;
+  if (may('moderation')) totals.filters = moderationStore.listFilters(channelId).filter((f) => f.enabled).length;
+
+  const moderation = may('moderation') ? bot.moderationStatus(channelId) : null;
+  res.json({
+    bot: status,
+    stream: await bot.streamOverview(channelId),
+    totals,
+    counters: may('counters') ? counters.listCounters(channelId) : null,
+    events: may('settings') ? recentEvents(channelId).filter((e) => !e.test).slice(0, 8)
+      .map(({ type, user, time, months, tier, recipient, count, viewers, bits }) => ({
+        type, user, time, months, tier, recipient, count, viewers, bits,
+      })) : null,
+    moderation: moderation && { recent: moderation.recent.slice(0, 5), problem: moderation.problem },
+    chat: may('chat') && messages ? messages.slice(-5) : null,
+  });
+});
+
 router.get('/bot', forChannel('any'), (req, res) => {
   res.json(botStatusFor(req.session.user, req.access));
 });
@@ -147,16 +204,24 @@ router.post('/bot/channel', forChannel('owner'), async (req, res) => {
   res.json(botStatusFor(req.session.user, req.access));
 });
 
-// Settings of the bot in the channel. For now: { "sharedChatOwnOnly": true|false }.
+// Settings of the bot in the channel: any of { "sharedChatOwnOnly": true|false,
+// "timezone": "Europe/Amsterdam" } ('' = the server's time zone).
 router.put('/bot/channel', forChannel('settings'), (req, res) => {
-  const { sharedChatOwnOnly } = req.body || {};
-  if (typeof sharedChatOwnOnly !== 'boolean') {
-    return res.status(400).json({ error: 'Send { "sharedChatOwnOnly": true } or false.' });
+  const { sharedChatOwnOnly, timezone } = req.body || {};
+  if (sharedChatOwnOnly === undefined && timezone === undefined) {
+    return res.status(400).json({ error: 'Send { "sharedChatOwnOnly": true|false } and/or { "timezone": "Europe/Amsterdam" }.' });
+  }
+  if (sharedChatOwnOnly !== undefined && typeof sharedChatOwnOnly !== 'boolean') {
+    return res.status(400).json({ error: 'sharedChatOwnOnly must be true or false.' });
+  }
+  if (timezone !== undefined && timezone !== '' && !isTimeZone(timezone)) {
+    return res.status(400).json({ error: `"${String(timezone).slice(0, 50)}" is not a time zone. Use a name like Europe/Amsterdam.` });
   }
   if (!getChannel(req.access.channel.id)) {
     return res.status(404).json({ error: 'The bot is not in this channel.' });
   }
-  bot.setSharedChatOwnOnly(req.access.channel.id, sharedChatOwnOnly);
+  if (sharedChatOwnOnly !== undefined) bot.setSharedChatOwnOnly(req.access.channel.id, sharedChatOwnOnly);
+  if (timezone !== undefined) setTimezone(req.access.channel.id, timezone);
   res.json(botStatusFor(req.session.user, req.access));
 });
 
@@ -195,11 +260,11 @@ router.get('/commands/:name', forChannel('commands'), (req, res) => {
   res.json({ command });
 });
 
-// Changes any of { response, enabled, cooldown, allowed, keywords }: see commandStore.js.
+// Changes any of { response, enabled, cooldown, allowed, keywords, timer }: see commandStore.js.
 router.put('/commands/:name', forChannel('commands'), (req, res) => {
-  const { response, enabled, cooldown, allowed, keywords } = req.body || {};
+  const { response, enabled, cooldown, allowed, keywords, timer } = req.body || {};
   const command = commands.updateCommand(req.access.channel.id, req.params.name, {
-    response, enabled: enabled === undefined ? undefined : Boolean(enabled), cooldown, allowed, keywords,
+    response, enabled: enabled === undefined ? undefined : Boolean(enabled), cooldown, allowed, keywords, timer,
   });
   res.json({ command });
 });
@@ -271,6 +336,75 @@ router.put('/events/:type', forChannel('settings'), (req, res) => {
 router.post('/events/:type/test', forChannel('settings'), async (req, res) => {
   const result = await bot.testEvent(req.access.channel, req.params.type, req.session.user.displayName);
   res.json(result);
+});
+
+// ---------- Counters ----------
+
+router.get('/counters', forChannel('counters'), (req, res) => {
+  res.json({ counters: counters.listCounters(req.access.channel.id) });
+});
+
+router.post('/counters', forChannel('counters'), (req, res) => {
+  const { name, value, response } = req.body || {};
+  const counter = counters.addCounter(req.access.channel.id, name, req.session.user.login, { value, response });
+  res.status(201).json({ counter });
+});
+
+router.put('/counters/:name', forChannel('counters'), (req, res) => {
+  const { value, response, allowed } = req.body || {};
+  res.json({ counter: counters.updateCounter(req.access.channel.id, req.params.name, { value, response, allowed }) });
+});
+
+router.post('/counters/:name/add', forChannel('counters'), (req, res) => {
+  res.json({ counter: counters.addToCounter(req.access.channel.id, req.params.name, req.body?.amount ?? 1) });
+});
+
+router.delete('/counters/:name', forChannel('counters'), (req, res) => {
+  counters.removeCounter(req.access.channel.id, req.params.name);
+  res.json({ removed: true });
+});
+
+// ---------- Quotes ----------
+
+router.get('/quotes', forChannel('quotes'), (req, res) => {
+  res.json({ quotes: quotes.listQuotes(req.access.channel.id) });
+});
+
+router.post('/quotes', forChannel('quotes'), (req, res) => {
+  const { text, game } = req.body || {};
+  res.status(201).json({ quote: quotes.addQuote(req.access.channel.id, text, req.session.user.login, game) });
+});
+
+router.put('/quotes/:number', forChannel('quotes'), (req, res) => {
+  const { text, game } = req.body || {};
+  res.json({ quote: quotes.updateQuote(req.access.channel.id, req.params.number, { text, game }) });
+});
+
+router.delete('/quotes/:number', forChannel('quotes'), (req, res) => {
+  quotes.removeQuote(req.access.channel.id, req.params.number);
+  res.json({ removed: true });
+});
+
+// ---------- Moderation filters ----------
+
+router.get('/moderation', forChannel('moderation'), (req, res) => {
+  const channelId = req.access.channel.id;
+  res.json({
+    filters: moderationStore.listFilters(channelId),
+    exemptGroups: moderationStore.EXEMPT_GROUPS,
+    ...bot.moderationStatus(channelId),
+    // Whether the streamer allowed the bot to moderate with their login.
+    streamerAllowed: {
+      deleteMessages: streamerTokens.hasScope(channelId, 'moderator:manage:chat_messages'),
+      timeouts: streamerTokens.hasScope(channelId, 'moderator:manage:banned_users'),
+    },
+  });
+});
+
+router.put('/moderation/:type', forChannel('moderation'), (req, res) => {
+  const filter = moderationStore.updateFilter(req.access.channel.id, req.params.type, req.body || {});
+  console.log(`${req.session.user.login} changed the ${filter.label} filter of ${req.access.channel.login}`);
+  res.json({ filter });
 });
 
 // ---------- Dashboard moderators (only the streamer) ----------

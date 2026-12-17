@@ -14,7 +14,11 @@
 const { helix, refreshToken, validateToken, getAppToken, forgetAppToken } = require('../twitch');
 const { loadToken, saveToken } = require('./tokenStore');
 const channelStore = require('./channelStore');
-const { handleChatMessage } = require('./chatCommands');
+const { handleChatMessage, timerText } = require('./chatCommands');
+const { createTimers, TICK_MS } = require('./timers');
+const { createFollowPoller, POLL_MS, PAGE } = require('./followPoller');
+const streamerTokens = require('../streamerTokens');
+const { createModeration } = require('./moderation');
 const { createStreamInfo } = require('./streamInfo');
 const channelEvents = require('./channelEvents');
 
@@ -28,7 +32,8 @@ const APP_TOKEN_RETRY_MS = 10 * 60 * 1000;
 // The events of a channel the bot listens to, besides chat (bits come with chat
 // messages). All with the bot account's own token: no permissions from the streamer.
 //   chat.notification  subs, resubs, gifted subs, raids (as Twitch shows them in chat)
-//   follow             needs the bot to be a moderator in the channel
+//   follow             needs the bot to be a moderator in the channel. If it is not,
+//                      the streamer's Followers permission works too (./followPoller.js)
 //   stream.online      for the "stream started" post on Discord
 const EVENT_SUBSCRIPTIONS = [
   { type: 'channel.chat.notification', version: '1', condition: (id, botId) => ({ broadcaster_user_id: id, user_id: botId }) },
@@ -45,9 +50,11 @@ const EVENT_SUBSCRIPTION_TYPES = EVENT_SUBSCRIPTIONS.map((s) => s.type);
 //   error       something went wrong; see lastError
 const state = { status: 'stopped', lastError: null };
 
-// Per channel id: { subscriptionId, eventSubscriptionIds, error, eventWarning, messages,
-// sharedChatWarning, appTokenRetryAt }. subscriptionId set = reading its chat.
-// eventWarning: some events could not be subscribed to (the channel still works).
+// Per channel id: { subscriptionId, eventSubscriptionIds, refusedEvents, error, messages,
+// sharedChatWarning, appTokenRetryAt, botModRetryAt, moderationProblem }. subscriptionId
+// set = reading its chat.
+// refusedEvents: event types Twitch does not send the bot (the channel still works);
+// see eventWarningFor().
 const channelState = new Map();
 
 let token = null; // The bot account's tokens (from data/bot-token.json).
@@ -57,6 +64,8 @@ let keepaliveSeconds = 10;
 let keepaliveTimer = null;
 let reconnectTimer = null;
 let validateTimer = null;
+let timerTick = null; // Checks the command timers (see ./timers.js).
+let followTick = null; // Checks for new followers with the streamer's permission.
 
 // An error the dashboard can show as-is (the API answers with status 400 and this message).
 function userError(message) {
@@ -78,10 +87,12 @@ function info(channelId) {
       subscriptionId: null,
       eventSubscriptionIds: [],
       error: null,
-      eventWarning: null,
+      refusedEvents: [],
       messages: [],
       sharedChatWarning: null,
       appTokenRetryAt: 0,
+      botModRetryAt: 0, // After Twitch refused the bot to moderate: wait until then.
+      moderationProblem: null, // Why the last delete or timeout did not work, for the dashboard.
     });
   }
   return channelState.get(channelId);
@@ -99,6 +110,8 @@ function clearTimers() {
   clearTimeout(keepaliveTimer);
   clearTimeout(reconnectTimer);
   clearInterval(validateTimer);
+  clearInterval(timerTick);
+  clearInterval(followTick);
 }
 
 // ---------- Twitch API calls with automatic token refresh ----------
@@ -132,7 +145,115 @@ async function api(method, path, body) {
 
 // Channel information (live since, game, title, followers) for !uptime and the like,
 // asked with the bot account's token.
-const streamInfo = createStreamInfo((method, path) => api(method, path));
+const streamInfo = createStreamInfo((method, path) => api(method, path), {
+  streamerApi: streamerTokens.streamerApi,
+  recentEvents: (channelId) => channelEvents.recentEvents(channelId),
+});
+
+// Commands the bot posts on its own every few minutes (see ./timers.js).
+const timers = createTimers({
+  post: async (channel, command) => say(channel.id, await timerText(channel, command, streamInfo)),
+  isLive: async (channelId) => Boolean(await streamInfo.liveSince(channelId)),
+});
+
+// Follows, when Twitch does not send them to the bot: see ./followPoller.js.
+const followPoller = createFollowPoller({
+  async fetchFollowers(channelId) {
+    const response = await streamerTokens.streamerApi(channelId, 'moderator:read:followers', 'GET',
+      `/channels/followers?broadcaster_id=${encodeURIComponent(channelId)}&first=${PAGE}`);
+    if (!response) return null;
+    if (!response.ok) throw new Error(`Twitch answered ${response.status}`);
+    return (await response.json()).data;
+  },
+  onFollow: (channel, follower) => onChannelEvent('channel.follow', {
+    ...follower,
+    broadcaster_user_id: channel.id,
+    broadcaster_user_login: channel.login,
+    broadcaster_user_name: channel.displayName,
+  }),
+});
+
+const followsRefused = (channelId) => Boolean(channelState.get(channelId)?.refusedEvents.includes('channel.follow'));
+
+// ---------- Moderation (see ./moderation.js) ----------
+
+const BOT_MOD_RETRY_MS = 10 * 60 * 1000;
+
+// A moderation call: first as the bot (when it is a moderator in the channel), else
+// with the streamer's own permission `scope`. pathFor(moderatorId) gives the address.
+// Returns true when it worked.
+async function moderate(channelId, scope, method, pathFor, body) {
+  const entry = info(channelId);
+  if (Date.now() >= entry.botModRetryAt) {
+    try {
+      const response = await api(method, pathFor(token.botId), body);
+      if (response.ok) {
+        entry.moderationProblem = null;
+        return true;
+      }
+      // 401: the bot account was connected without this permission; 403: the bot is not
+      // a moderator here. Try again later; meanwhile use the streamer's permission.
+      if (response.status === 401 || response.status === 403) entry.botModRetryAt = Date.now() + BOT_MOD_RETRY_MS;
+      else console.warn(`Bot: moderation as the bot failed (${response.status}): ${await response.text()}`);
+    } catch (err) {
+      console.warn('Bot: moderation as the bot failed:', err.message);
+    }
+  }
+  const asStreamer = await streamerTokens.streamerApi(channelId, scope, method, pathFor(channelId), body).catch(() => null);
+  if (asStreamer?.ok) {
+    entry.moderationProblem = null;
+    return true;
+  }
+  entry.moderationProblem = 'The bot could not delete a message or give a timeout. Make the bot a moderator in your channel '
+    + '(an admin may need to connect the bot account again), or allow '
+    + '"Delete messages" and "Timeouts" in Settings (Bot permissions).';
+  return false;
+}
+
+const moderation = createModeration({
+  deleteMessage: (channelId, messageId) => moderate(channelId, 'moderator:manage:chat_messages', 'DELETE',
+    (moderatorId) => `/moderation/chat?broadcaster_id=${encodeURIComponent(channelId)}`
+      + `&moderator_id=${encodeURIComponent(moderatorId)}&message_id=${encodeURIComponent(messageId)}`),
+  timeout: (channelId, userId, seconds, reason) => moderate(channelId, 'moderator:manage:banned_users', 'POST',
+    (moderatorId) => `/moderation/bans?broadcaster_id=${encodeURIComponent(channelId)}&moderator_id=${encodeURIComponent(moderatorId)}`,
+    { data: { user_id: userId, duration: seconds, reason } }),
+  say: (channelId, text) => say(channelId, text),
+});
+
+// For the dashboard: the stream right now, asked with the bot account's token (answers
+// are kept 30 seconds, see ./streamInfo.js). null when no bot account is connected or
+// Twitch does not answer.
+async function streamOverview(channelId) {
+  if (!token) token = loadToken();
+  if (!token) return null;
+  try {
+    const [stream, channel] = await Promise.all([streamInfo.stream(channelId), streamInfo.channel(channelId)]);
+    return {
+      live: Boolean(stream),
+      startedAt: stream?.started_at || null,
+      viewers: stream?.viewer_count ?? null,
+      game: stream?.game_name || channel.game || '',
+      title: stream?.title || channel.title || '',
+    };
+  } catch (err) {
+    console.warn('Bot: stream overview failed:', err.message);
+    return null;
+  }
+}
+
+// For the Moderation page: what the bot did, and what went wrong.
+function moderationStatus(channelId) {
+  return {
+    recent: moderation.recentActions(channelId),
+    problem: channelState.get(channelId)?.moderationProblem || null,
+  };
+}
+
+// The channels whose chat the bot reads right now.
+function joinedChannels() {
+  if (state.status !== 'connected') return [];
+  return channelStore.loadChannels().filter((channel) => channelState.get(channel.id)?.subscriptionId);
+}
 
 // ---------- Starting and stopping the bot (admin) ----------
 
@@ -150,6 +271,12 @@ async function start() {
       await refreshAccessToken().catch((err) => fail(err.message));
     }
   }, 60 * 60 * 1000);
+  timerTick = setInterval(() => {
+    timers.tick(joinedChannels()).catch((err) => console.error('Bot: timers failed:', err.message));
+  }, TICK_MS);
+  followTick = setInterval(() => {
+    followPoller.poll(joinedChannels().filter((channel) => followsRefused(channel.id)));
+  }, POLL_MS);
 
   connectIfNeeded();
 }
@@ -193,6 +320,8 @@ async function leaveChannel(channelId) {
   const entry = channelState.get(channelId);
   const subscriptionIds = entry ? [entry.subscriptionId, ...entry.eventSubscriptionIds].filter(Boolean) : [];
   channelState.delete(channelId);
+  timers.forget(channelId);
+  followPoller.forget(channelId);
   if (channel) console.log(`Bot: removed from #${channel.login}`);
 
   if (ws) {
@@ -247,13 +376,21 @@ async function subscribeToEvents(channel, sessionId) {
       console.warn(`Bot: no ${sub.type} for #${channel.login} (${response.status}): ${await response.text()}`);
     }
   }
-  entry.eventWarning = refused.length ? eventWarningFor(refused) : null;
+  entry.refusedEvents = refused;
 }
 
-function eventWarningFor(types) {
+// The warning on the dashboard for the events Twitch does not send, or null. Follows
+// do not count when the streamer gave the Followers permission: then the bot checks
+// for new followers itself.
+function eventWarningFor(types, channelId) {
+  const missing = types.filter((type) => type !== 'channel.follow'
+    || !streamerTokens.hasScope(channelId, 'moderator:read:followers'));
+  if (missing.length === 0) return null;
   const names = { 'channel.chat.notification': 'subs and raids', 'channel.follow': 'follows', 'stream.online': 'going live' };
-  const what = types.map((t) => names[t] || t).join(', ');
-  const hint = types.includes('channel.follow') ? ' For follows, make the bot a moderator in your channel.' : '';
+  const what = missing.map((t) => names[t] || t).join(', ');
+  const hint = missing.includes('channel.follow')
+    ? ' For follows, make the bot a moderator in your channel, or allow the Followers permission in Settings (Bot permissions).'
+    : '';
   return `Twitch did not send the bot these events: ${what}.${hint}`;
 }
 
@@ -331,8 +468,11 @@ async function handleMessage(socket, message) {
       entry.subscriptionId = null;
       entry.error = `Twitch stopped sending this chat: ${status}`;
     } else {
+      // E.g. the bot is no moderator anymore: then follows can still come with the
+      // streamer's permission.
       entry.eventSubscriptionIds = entry.eventSubscriptionIds.filter((s) => s !== id);
-      entry.eventWarning = `Twitch stopped sending these events: ${subscriptionType} (${status}).`;
+      if (!entry.refusedEvents.includes(subscriptionType)) entry.refusedEvents.push(subscriptionType);
+      console.warn(`Bot: Twitch stopped ${subscriptionType} for #${condition.broadcaster_user_id} (${status})`);
     }
   }
   // 'session_keepalive' needs nothing: resetKeepalive above already handled it.
@@ -365,6 +505,17 @@ async function onChatMessage(event) {
   // Replies only in our own chat: then a command typed in a partner's chat is not
   // answered either (that viewer would never see the answer).
   if (fromPartner && channelStore.getChannel(event.broadcaster_user_id)?.sharedChatOwnOnly !== false) return;
+
+  // The moderation filters: a caught message is not answered as a command. Only for the
+  // channel's own chat (the bot cannot moderate a partner channel).
+  if (!fromPartner) {
+    const caught = await moderation.check(event)
+      .catch((err) => { console.error('Bot: moderation failed:', err.message); return false; });
+    if (caught) return;
+  }
+
+  // Only messages in the channel's own chat count for its timers.
+  if (!fromPartner) timers.countMessage(event.broadcaster_user_id);
 
   // Commands (!ping, !command, custom commands): see ./chatCommands.js.
   // A failed reply is only logged: it should not stop the bot.
@@ -447,8 +598,9 @@ function channelStatus(channel) {
     displayName: channel.displayName,
     joined: Boolean(entry?.subscriptionId),
     error: entry?.error || null,
-    eventWarning: entry?.subscriptionId ? entry.eventWarning || null : null,
+    eventWarning: entry?.subscriptionId ? eventWarningFor(entry.refusedEvents, channel.id) : null,
     sharedChatOwnOnly: channel.sharedChatOwnOnly,
+    timezone: channel.timezone,
     sharedChatWarning: channel.sharedChatOwnOnly ? entry?.sharedChatWarning || null : null,
   };
 }
@@ -485,4 +637,5 @@ const hasBotAccount = () => Boolean(loadToken());
 
 module.exports = {
   start, stop, joinChannel, leaveChannel, setSharedChatOwnOnly, say, testEvent, getStatus, isConnected, hasBotAccount,
+  moderationStatus, streamOverview,
 };

@@ -14,14 +14,31 @@
 //                                      may use it (see allowed in ./commandStore.js)
 //   a message with a keyword           the same, for commands with keywords (no "!")
 //
-// In a command's text these variables are filled in when it is used (see fillVariables):
+// Counters (./counterStore.js): !<counter> shows it; !<counter> +1|-1|=5|reset changes it.
+// Quotes (./quoteStore.js): the built-in !quote.
+//
+// In a command's text these variables are filled in when it is used (see fillVariables,
+// localValues and twitchValue below; the list for streamers is on the command page):
 //   {user} {touser} {channel} {count} {random} {random:1-6} {random:a|b|c}
-//   {uptime} {game} {title} {followage}
+//   {args} {1}..{9} {subage} {time} {date} {countdown:2026-12-31 20:00}
+//   {counter:name} {countup:name} {quote}
+//   {uptime} {game} {game:name} {title} {followage} {followers} {viewers} {accountage}
+//   {schedule} {lastclip} {lastvod} {lastfollower} {lastsub} {lastraider}
+//   with the streamer's permission: {chatters} {randomchatter} {subs} {subtier} {goal}
+//   {hypetrain} {topbits}
 
 const store = require('./commandStore');
+const { containsKeyword } = require('./commandRules');
 const regulars = require('./regularStore');
 const builtins = require('./builtinCommands');
+const channelStore = require('./channelStore');
+const counters = require('./counterStore');
+const quotes = require('./quoteStore');
+const moderation = require('./moderation');
 const { StreamInfoError, formatUptime, formatAge, formatDate } = require('./streamInfo');
+const {
+  formatClock, formatDay, parseLocal, formatCountdown,
+} = require('./timeText');
 
 const lastUsed = new Map(); // "channelId:name" -> time it was last used
 
@@ -59,12 +76,6 @@ function canUse(event, command) {
   });
 }
 
-// True if `keyword` is in `text` as a whole word (or words): "discord" is found in
-// "what's your Discord?", but not in "discordant".
-function containsKeyword(text, keyword) {
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
-  return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu').test(text);
-}
 
 // {random}: a number from 1 to 100. {random:5-10}: from 5 to 10. {random:heads|tails}:
 // one of the choices. Anything else after ":" stays as it is.
@@ -98,30 +109,181 @@ function firstArgument(text) {
 }
 
 // The variables that need Twitch (see ./streamInfo.js). info: null in tests without
-// Twitch; then they say "unknown". Only asked when the text uses them.
-const TWITCH_VARIABLES = ['uptime', 'game', 'title', 'followage'];
+// Twitch; then they say "unknown". Only asked when the text uses them. Some need the
+// streamer's permission (see src/streamerTokens.js): without it they say "unknown" too.
+const TWITCH_VARIABLES = [
+  'uptime', 'game', 'title', 'followage', 'followers', 'viewers', 'accountage', 'schedule', 'lastclip',
+  'lastvod', 'lastfollower', 'lastsub', 'lastraider', 'chatters', 'randomchatter', 'subs', 'subtier',
+  'goal', 'hypetrain', 'topbits',
+];
+
+const TIERS = { 1000: 'Tier 1', 2000: 'Tier 2', 3000: 'Tier 3' };
+// What a creator goal counts, by Twitch's goal type.
+const GOAL_UNITS = {
+  follower: 'followers',
+  subscription: 'sub points',
+  subscription_count: 'subs',
+  new_subscription: 'new sub points',
+  new_subscription_count: 'new subs',
+  new_bit: 'bits',
+  new_cheerer: 'cheerers',
+};
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+// True if the text has {name} or {name:...}.
+const usesVariable = (text, name) => new RegExp(`\\{${name}(?::[^{}]*)?\\}`, 'i').test(text);
+
+const timeZoneOf = (channelId) => channelStore.getChannel(channelId)?.timezone || '';
+
+// One variable's text. Throws when Twitch could not tell.
+async function twitchValue(name, event, info) {
+  const channelId = event.broadcaster_user_id;
+  switch (name) {
+    case 'uptime': {
+      const since = await info.liveSince(channelId);
+      return since ? formatUptime(since) : 'offline';
+    }
+    case 'game':
+    case 'title':
+      return (await info.channel(channelId))[name] || 'none';
+    case 'followage': {
+      const since = await info.followedAt(channelId, event.chatter_user_id);
+      return since ? formatAge(since) : 'not following';
+    }
+    case 'followers':
+      return String(await info.followers(channelId));
+    case 'viewers': {
+      const viewers = await info.viewers(channelId);
+      return viewers === null ? 'offline' : String(viewers);
+    }
+    case 'accountage': {
+      const user = await info.userById(event.chatter_user_id);
+      return user ? formatAge(user.createdAt) : 'unknown';
+    }
+    case 'schedule': {
+      const next = await info.schedule(channelId);
+      if (!next) return 'nothing planned';
+      const zone = timeZoneOf(channelId);
+      return `${formatDay(next.start, zone)} at ${formatClock(next.start, zone)}${next.title ? `: ${next.title}` : ''}`;
+    }
+    case 'lastclip':
+      return (await info.lastClip(channelId)) || 'no clips yet';
+    case 'lastvod':
+      return (await info.lastVod(channelId)) || 'no broadcasts yet';
+    case 'lastfollower':
+      return info.lastEvent(channelId, ['follow']) || 'nobody yet';
+    case 'lastsub':
+      return info.lastEvent(channelId, ['sub', 'resub', 'giftsub', 'communitygift']) || 'nobody yet';
+    case 'lastraider':
+      return info.lastEvent(channelId, ['raid']) || 'nobody yet';
+    case 'chatters':
+      return String((await info.chatters(channelId)).total);
+    case 'randomchatter': {
+      const { names } = await info.chatters(channelId);
+      return names.length ? pick(names) : 'nobody';
+    }
+    case 'subs':
+      return String(await info.subs(channelId));
+    case 'subtier': {
+      const tier = await info.subTier(channelId, event.chatter_user_id);
+      return tier ? TIERS[tier] || 'Tier 1' : 'not subscribed';
+    }
+    case 'goal': {
+      const [goal] = await info.goals(channelId);
+      if (!goal) return 'no goal right now';
+      const unit = GOAL_UNITS[goal.type] ? ` ${GOAL_UNITS[goal.type]}` : '';
+      return `${goal.current_amount}/${goal.target_amount}${unit}${goal.description ? ` (${goal.description})` : ''}`;
+    }
+    case 'hypetrain': {
+      const train = await info.hypeTrain(channelId);
+      if (!train) return 'no hype train right now';
+      const percent = train.goal ? Math.floor((train.progress / train.goal) * 100) : 0;
+      return `level ${train.level} (${percent}%)`;
+    }
+    case 'topbits': {
+      const top = await info.topBits(channelId);
+      return top.length ? top.map((entry) => `${entry.rank}. ${entry.user_name} (${entry.score})`).join(', ') : 'no cheers yet';
+    }
+    default:
+      return undefined;
+  }
+}
 
 async function twitchValues(event, text, info) {
-  const used = TWITCH_VARIABLES.filter((name) => new RegExp(`\\{${name}\\}`, 'i').test(text));
   const values = {};
-  const channelId = event.broadcaster_user_id;
-  for (const name of used) {
+  const fail = (name, err) => {
+    if (!(err instanceof StreamInfoError) && info) console.error(`Bot: {${name}} failed:`, err.message);
+    return 'unknown';
+  };
+  for (const name of TWITCH_VARIABLES.filter((n) => usesVariable(text, n))) {
     try {
       if (!info) throw new Error('No Twitch connection');
-      if (name === 'uptime') {
-        const since = await info.liveSince(channelId);
-        values.uptime = since ? formatUptime(since) : 'offline';
-      } else if (name === 'game' || name === 'title') {
-        values[name] = (await info.channel(channelId))[name] || 'none';
-      } else if (name === 'followage') {
-        const since = await info.followedAt(channelId, event.chatter_user_id);
-        values.followage = since ? formatAge(since) : 'not following';
-      }
+      values[name] = await twitchValue(name, event, info);
     } catch (err) {
-      if (!(err instanceof StreamInfoError) && info) console.error(`Bot: {${name}} failed:`, err.message);
-      values[name] = 'unknown';
+      values[name] = fail(name, err);
     }
   }
+
+  // {game:name}: what another channel plays (or last played).
+  const otherGames = {};
+  for (const [, arg] of text.matchAll(/\{game:([^{}]*)\}/gi)) {
+    const login = arg.trim().replace(/^@/, '').toLowerCase();
+    if (!login || login in otherGames) continue;
+    try {
+      if (!info) throw new Error('No Twitch connection');
+      const user = await info.user(login);
+      otherGames[login] = user ? (await info.channel(user.id)).game || 'none' : 'unknown';
+    } catch (err) {
+      otherGames[login] = fail('game', err);
+    }
+  }
+  if (Object.keys(otherGames).length) {
+    const own = values.game;
+    values.game = (arg) => (arg ? otherGames[arg.trim().replace(/^@/, '').toLowerCase()] : own);
+  }
+  return values;
+}
+
+// What the chatter typed after the command: {1}..{9}, {args} and {touser}. Filled in
+// before the other variables, so they can be used inside one: {game:{1}}. Without { and },
+// so a viewer cannot type variables into the bot's answer.
+//   words: the words after the command, e.g. ['@friend', '5'].
+function wordValues(words, touser) {
+  const clean = words.map((word) => word.replace(/[{}]/g, ''));
+  const values = { args: clean.join(' '), touser: String(touser).replace(/[{}]/g, '') };
+  for (let i = 1; i <= 9; i += 1) values[i] = clean[i - 1] || '';
+  return values;
+}
+
+// Variables that need no Twitch API: the sub badge, and the time in the streamer's
+// time zone.
+function localValues(event, now = new Date()) {
+  const channelId = event.broadcaster_user_id;
+  const zone = timeZoneOf(channelId);
+  // {counter:deaths} shows a counter, {countup:deaths} adds 1 first. Unknown: left as it is.
+  const counterValue = (arg, add) => {
+    const name = String(arg || '').trim().toLowerCase();
+    if (!counters.getCounter(channelId, name)) return undefined;
+    return (add ? counters.addToCounter(channelId, name, 1) : counters.getCounter(channelId, name)).value;
+  };
+  const values = {
+    counter: (arg) => counterValue(arg, false),
+    countup: (arg) => counterValue(arg, true),
+    quote: () => {
+      const quote = quotes.randomQuote(channelId);
+      return quote ? quotes.formatQuote(quote) : 'no quotes yet';
+    },
+    time: formatClock(now, zone),
+    date: formatDay(now, zone),
+    countdown: (arg) => {
+      const target = parseLocal(arg, zone);
+      if (!target) return undefined; // Not a date: leave it as it is.
+      return formatCountdown(target, now) || 'it already started';
+    },
+  };
+  // The subscriber (or founder) badge says how many months someone is subscribed.
+  const badge = (event.badges || []).find((b) => b.set_id === 'subscriber' || b.set_id === 'founder');
+  values.subage = badge ? `${badge.info || 1} ${Number(badge.info || 1) === 1 ? 'month' : 'months'}` : 'not subscribed';
   return values;
 }
 
@@ -144,7 +306,40 @@ async function handleChatMessage(event, say, info = null) {
 
   // A custom command? (Also when a built-in with this name is turned off.)
   const command = store.getCommand(channelId, trigger);
-  if (command && command.enabled) await runCommand(event, command, say, info, firstArgument(text));
+  if (command && command.enabled) return runCommand(event, command, say, info, firstArgument(text));
+
+  // A counter?
+  const counter = counters.getCounter(channelId, trigger);
+  if (counter) await runCounter(event, counter, args, say);
+}
+
+// What can follow a counter's name to change it: +, -, +5, -3, =10, reset.
+const QUOTE_ACTIONS = ['add', 'edit', 'remove', 'delete']; // !quote add|edit|remove ...
+const COUNTER_CHANGE = /^(?:([+-])(\d{0,9})|=(-?\d{1,10})|(reset))$/i;
+const COUNTER_VIEW_COOLDOWN_MS = 5000;
+
+// !deaths shows the counter; !deaths +1 (and the like) changes it, for those in
+// `allowed` and the streamer. A change always answers; showing has a short cooldown.
+async function runCounter(event, counter, args, say) {
+  const channelId = event.broadcaster_user_id;
+  const change = (args[0] || '').match(COUNTER_CHANGE);
+  let current = counter;
+  if (change) {
+    if (!canUse(event, counter)) return;
+    const [, sign, amount, setTo, reset] = change;
+    if (reset) current = counters.updateCounter(channelId, counter.name, { value: 0 });
+    else if (setTo !== undefined) current = counters.updateCounter(channelId, counter.name, { value: Number(setTo) });
+    else current = counters.addToCounter(channelId, counter.name, (sign === '-' ? -1 : 1) * Number(amount || 1));
+  } else if (onCooldown(channelId, `counter:${counter.name}`, COUNTER_VIEW_COOLDOWN_MS)) {
+    return;
+  }
+  await say(fillVariables(current.response, {
+    ...localValues(event),
+    value: current.value,
+    name: current.name,
+    user: event.chatter_user_name,
+    channel: event.broadcaster_user_name,
+  }));
 }
 
 // Answers with a built-in, if this chatter may use it and it is not on cooldown.
@@ -152,8 +347,10 @@ async function handleChatMessage(event, say, info = null) {
 async function runBuiltin(event, builtin, input, say) {
   const channelId = event.broadcaster_user_id;
   if (!canUse(event, builtin)) return; // Not allowed: ignored, so nobody can spam errors.
-  // "builtin:" so a custom command with the same name has its own cooldown.
-  if (onCooldown(channelId, `builtin:${builtin.name}`, builtin.cooldown * 1000)) return;
+  // "builtin:" so a custom command with the same name has its own cooldown. Moderators
+  // changing quotes (!quote add ...) do not wait for it, and do not start it.
+  const managingQuotes = builtin.name === 'quote' && QUOTE_ACTIONS.includes((input.args[0] || '').toLowerCase());
+  if (!managingQuotes && onCooldown(channelId, `builtin:${builtin.name}`, builtin.cooldown * 1000)) return;
   builtins.recordBuiltinUse(channelId, builtin.name);
   let reply;
   try {
@@ -228,6 +425,51 @@ const BUILT_IN_HANDLERS = {
     return `Go check out ${user.displayName} at twitch.tv/${user.login}!${playing}`;
   },
 
+  // !permit <name>: may post links for a minute (links filter, see ./moderation.js).
+  permit: (event, { args }) => {
+    const login = (args[0] || '').replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9_]{3,25}$/.test(login)) return `@${event.chatter_user_name} Usage: !permit <name>`;
+    moderation.permit(event.broadcaster_user_id, login);
+    return `@${event.chatter_user_name} ${login} may post a link in the next ${moderation.PERMIT_MS / 1000} seconds.`;
+  },
+
+  // !quote, !quote 12, !quote <word>; moderators also add, edit and remove.
+  quote: async (event, { args, info }) => {
+    const channelId = event.broadcaster_user_id;
+    const action = (args[0] || '').toLowerCase();
+    const reply = (text) => `@${event.chatter_user_name} ${text}`;
+    if (QUOTE_ACTIONS.includes(action)) {
+      if (!hasBadge(event, 'broadcaster', 'moderator')) return reply('Only moderators can change quotes.');
+      try {
+        if (action === 'add') {
+          if (args.length < 2) return reply('Usage: !quote add <text>');
+          let game = '';
+          if (info) game = (await info.channel(channelId).catch(() => ({}))).game || '';
+          const quote = quotes.addQuote(channelId, args.slice(1).join(' '), event.chatter_user_login, game);
+          return reply(`Quote #${quote.number} added.`);
+        }
+        if (action === 'edit') {
+          if (args.length < 3) return reply('Usage: !quote edit <number> <text>');
+          const quote = quotes.updateQuote(channelId, args[1], { text: args.slice(2).join(' ') });
+          return reply(`Quote #${quote.number} changed.`);
+        }
+        if (args.length < 2) return reply('Usage: !quote remove <number>');
+        return reply(`Quote #${quotes.removeQuote(channelId, args[1])} removed.`);
+      } catch (err) {
+        if (err instanceof store.CommandError) return reply(err.message);
+        throw err;
+      }
+    }
+    if (/^#?\d+$/.test(args[0] || '')) {
+      const quote = quotes.getQuote(channelId, args[0]);
+      return quote ? quotes.formatQuote(quote) : reply(`There is no quote #${args[0].replace('#', '')}.`);
+    }
+    const search = args.join(' ');
+    const quote = quotes.randomQuote(channelId, search);
+    if (quote) return quotes.formatQuote(quote);
+    return reply(search ? `No quote with "${search.slice(0, 50)}" in it.` : 'There are no quotes yet. Moderators: !quote add <text>');
+  },
+
   command: (event, { text }) => `@${event.chatter_user_name} ${manageCommand(event, text)}`,
 
   regular: (event, { text }) => `@${event.chatter_user_name} ${manageRegular(event, text)}`,
@@ -253,13 +495,37 @@ async function runCommand(event, command, say, info, target) {
   if (onCooldown(channelId, command.name, command.cooldown * 1000)) return;
 
   const count = store.recordUse(channelId, command.name);
-  await say(fillVariables(command.response, {
+  const text = event.message.text.trim();
+  const words = text.startsWith('!') ? text.split(/\s+/).slice(1) : [];
+  // First what the chatter typed, so {game:{1}} works; then the rest.
+  const filled = fillVariables(command.response, wordValues(words, target || event.chatter_user_name));
+  await say(fillVariables(filled, {
+    ...localValues(event),
     user: event.chatter_user_name,
-    touser: target || event.chatter_user_name,
     channel: event.broadcaster_user_name,
     count,
-    ...await twitchValues(event, command.response, info),
+    ...await twitchValues(event, filled, info),
   }));
+}
+
+// The text of a command the bot posts on its own (a timer, see ./timers.js). Nobody
+// used it, so {user} and {touser} are the streamer, and {count} does not go up.
+// channel: { id, login, displayName }.
+async function timerText(channel, command, info = null) {
+  const event = {
+    broadcaster_user_id: channel.id,
+    broadcaster_user_name: channel.displayName,
+    chatter_user_id: channel.id,
+    chatter_user_name: channel.displayName,
+  };
+  const filled = fillVariables(command.response, wordValues([], channel.displayName));
+  return fillVariables(filled, {
+    ...localValues(event),
+    user: channel.displayName,
+    channel: channel.displayName,
+    count: command.useCount,
+    ...await twitchValues(event, filled, info),
+  });
 }
 
 // Runs "!regular add|remove <name>" and returns the reply for chat.
@@ -326,4 +592,4 @@ function manageCommand(event, text) {
   }
 }
 
-module.exports = { handleChatMessage, fillVariables, containsKeyword };
+module.exports = { handleChatMessage, fillVariables, containsKeyword, timerText };

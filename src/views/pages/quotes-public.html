@@ -1,0 +1,17 @@
+<h1>Quotes from {{displayName}}'s stream</h1>
+
+<section class="card">
+  <p>Type <code>!quote</code> in <a href="https://www.twitch.tv/{{login}}">twitch.tv/{{login}}</a>'s chat for a random one, or <code>!quote 12</code> for number 12.</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>#</th><th>Quote</th><th>Game</th><th>Date</th></tr>
+      </thead>
+      <tbody>
+        {{{rows}}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{{{loginHint}}}
