@@ -33,6 +33,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 - [x] **Filters**: banned words list, too many capitals, spam. (M)
 - [x] **Punishment ladders**: per rule what the 1st, 2nd, 3rd time gets (warning, timeout, ban); lists of links and words, each with their own punishments; offences remembered (default a week). (L)
 - [ ] **Log of bot actions**: what the bot deleted or timed out, and why. Partly done: "What the bot did" shows the last 50, but only since the bot started. Still to do: keep it in the database, and search it. (M)
+- [ ] **Warning when the bot is not a moderator**: without moderator, the bot cannot delete messages or time out. The moderation pages (overview and each filter) show a warning when it is missing, with the bot moderator button right next to it. (S)
 - [ ] **Panic button**: one dashboard button for hate raids: followers-only and emote-only mode on, all timers stopped. (S)
 - [ ] **Moderation log on Discord**: each timeout or ban the bot gives is posted in a private Discord channel. (S)
 
@@ -57,7 +58,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Dashboard
 
-- [ ] **Bot moderator button** in the channel settings: shows whether the bot is a moderator in the channel, with one button to make it a moderator, or to remove that if it is one. Uses Twitch's moderators API (`POST` / `DELETE /moderation/moderators`), which needs the streamer's `channel:manage:moderators` permission (an extra one in [bot permissions](README.md#bot-permissions)). Without moderator, the bot cannot delete messages or time out, so the moderation filters could warn when it is missing. (S)
+- [ ] **Bot moderator button** in the channel settings: shows whether the bot is a moderator in the channel, with one button to make it a moderator, or to remove that if it is one. Uses Twitch's moderators API (`POST` / `DELETE /moderation/moderators`), which needs the streamer's `channel:manage:moderators` permission (an extra one in [bot permissions](README.md#bot-permissions)). (S)
 - [x] **Moderator access**: a streamer's mods can manage commands on the dashboard too. (M)
 - [x] **Account in the header and footer** with profile pictures, and a hamburger menu. (M)
 - [x] **Admins allow accounts on /admin**, instead of only in `.env`. (S)
