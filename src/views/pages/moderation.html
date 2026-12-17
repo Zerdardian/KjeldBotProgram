@@ -1,5 +1,6 @@
-<!-- Moderation filters (src/bot/moderationStore.js and src/bot/moderation.js). The filter
-     cards are built by src/public/js/moderation.js. -->
+<!-- Moderation overview (src/bot/moderationStore.js and src/bot/moderation.js): one card
+     per filter, built by src/public/js/moderation.js, each linking to its own page
+     (/<name>/moderation/<filter>, view moderation-filter.html). -->
 <h1>Moderation in {{channelName}}</h1>
 
 <section class="card">
@@ -17,7 +18,8 @@
   <p id="moderation-problem" class="notice notice--error notice--inline" role="status" hidden></p>
 </section>
 
-<div id="filters" class="columns"></div>
+<h2>Filters</h2>
+<div id="filters" class="filter-grid"></div>
 
 <section class="card">
   <h2>What the bot did</h2>

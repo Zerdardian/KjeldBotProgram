@@ -851,3 +851,38 @@ input[type="radio"] {
 .variables[open] summary {
   margin-bottom: var(--space-2);
 }
+
+/* ---------- Moderation overview: one card per filter ---------- */
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+}
+
+.filter-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.filter-card > * {
+  margin: 0;
+}
+
+.filter-card__title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.filter-card__details {
+  padding-left: 1.1em;
+  font-size: 0.9rem;
+}
+
+/* The Settings button sits at the bottom, so the buttons of a row line up. */
+.filter-card > .button {
+  align-self: flex-start;
+  margin-top: auto;
+}

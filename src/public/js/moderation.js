@@ -1,7 +1,14 @@
-// /<username>/moderation: one card per filter (on/off, its own settings, the message,
-// the timeout and who it skips), and what the bot did lately.
+// Two pages:
+// - /<username>/moderation: every filter at a glance (on or off, its main settings, a
+//   link to its page), and what the bot did lately.
+// - /<username>/moderation/<filter>: one filter's settings (element #filter-page,
+//   data-type says which), and what that filter did lately. The Links filter also has
+//   its blocked sites there.
 
 const GROUP_LABELS = { vip: 'VIPs', subscriber: 'Subscribers', regular: 'Regulars' };
+const FILTER_PAGE = $('filter-page'); // null on the overview.
+const PAGE_TYPE = FILTER_PAGE ? FILTER_PAGE.dataset.type : null;
+const filterHref = (type) => `/${encodeURIComponent(CHANNEL)}/moderation/${encodeURIComponent(type)}`;
 
 function el(tag, { text, className, ...attributes } = {}) {
   const element = document.createElement(tag);
@@ -32,6 +39,50 @@ function listInput(id, values, placeholder) {
 }
 
 const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function formatSeconds(seconds) {
+  if (seconds % 86400 === 0) return plural(seconds / 86400, 'day', 'days');
+  if (seconds % 3600 === 0) return plural(seconds / 3600, 'hour', 'hours');
+  if (seconds % 60 === 0) return plural(seconds / 60, 'minute', 'minutes');
+  return plural(seconds, 'second', 'seconds');
+}
+
+// ---------- Overview ----------
+
+// The main settings of a filter in a few words, for its card on the overview.
+function summary(filter) {
+  const main = {
+    links: () => `${plural(filter.allowedDomains.length, 'allowed site', 'allowed sites')}, `
+      + `${plural(filter.blockedDomains.length, 'blocked site', 'blocked sites')}`,
+    caps: () => `From ${filter.percent}% capitals, in messages of ${filter.minLength}+ letters`,
+    words: () => plural(filter.words.length, 'banned word', 'banned words'),
+    emotes: () => `More than ${plural(filter.max, 'emote', 'emotes')}`,
+  }[filter.type];
+  const punish = filter.timeout > 0 ? `then a ${formatSeconds(filter.timeout)} timeout` : 'never a timeout';
+  return [main ? main() : '', `Warning first, ${punish}`];
+}
+
+function overviewCard(filter) {
+  const card = el('article', { className: 'card filter-card' });
+  const title = el('h3', { className: 'filter-card__title' });
+  title.append(el('a', { href: filterHref(filter.type), text: filter.label }));
+  const state = el('span', { className: 'status', text: filter.enabled ? 'On' : 'Off' });
+  state.dataset.status = filter.enabled ? 'joined' : 'waiting';
+  title.append(' ', state);
+
+  const details = el('ul', { className: 'filter-card__details muted' });
+  for (const line of summary(filter)) if (line) details.append(el('li', { text: line }));
+  if (filter.type === 'links' && filter.blockedDomains.length && !filter.enabled) {
+    details.append(el('li', { text: 'Blocked sites are caught even while this filter is off' }));
+  }
+
+  const open = el('a', { className: 'button button--secondary button--small', href: filterHref(filter.type), text: 'Settings' });
+  card.append(title, el('p', { text: filter.does }), details, open);
+  return card;
+}
+
+// ---------- One filter's page ----------
 
 // The filter's own settings: [fields to show, function that reads them back].
 function ownSettings(filter) {
@@ -57,11 +108,11 @@ function ownSettings(filter) {
   return [[field('Caught above ... emotes', max)], () => ({ max: Number(max.value) })];
 }
 
-function filterCard(filter, exemptGroups) {
+function filterForm(filter, exemptGroups) {
   const form = el('form', { className: 'card stack' });
   const id = (name) => `filter-${filter.type}-${name}`;
 
-  const enabled = el('input', { type: 'checkbox' });
+  const enabled = el('input', { type: 'checkbox', id: id('enabled') });
   enabled.checked = filter.enabled;
   const onLabel = el('label', { className: 'checkbox' });
   onLabel.append(enabled, ' On');
@@ -73,7 +124,7 @@ function filterCard(filter, exemptGroups) {
   const timeout = numberInput(id('timeout'), filter.timeout, 0, 1209600);
 
   const exempt = el('fieldset', { className: 'fieldset' });
-  exempt.append(el('legend', { text: 'Skip these (you and your moderators are always skipped)' }));
+  exempt.append(el('legend', { text: 'Skip these' }));
   const choices = el('div', { className: 'choices' });
   const boxes = exemptGroups.map((group) => {
     const box = el('input', { type: 'checkbox', value: group });
@@ -83,14 +134,13 @@ function filterCard(filter, exemptGroups) {
     choices.append(label);
     return box;
   });
-  exempt.append(choices);
+  exempt.append(choices, el('p', { className: 'muted', text: 'You and your moderators are always skipped.' }));
 
   const actions = el('div', { className: 'actions' });
   actions.append(el('button', { text: 'Save', type: 'submit' }));
 
   form.append(
-    el('h2', { text: filter.label }),
-    el('p', { className: 'muted', text: filter.does }),
+    el('h2', { text: 'Filter' }),
     onLabel,
     ...ownFields,
     field('What the bot says', message, '{user} is the chatter.'),
@@ -107,19 +157,83 @@ function filterCard(filter, exemptGroups) {
       exempt: boxes.filter((box) => box.checked).map((box) => box.value),
       ...readOwn(),
     };
-    await send('PUT', api(`/api/moderation/${filter.type}`), body, `${filter.label} filter saved${body.enabled ? '' : ' (off)'}.`);
+    if (await send('PUT', api(`/api/moderation/${filter.type}`), body, `${filter.label} filter saved${body.enabled ? '' : ' (off)'}.`)) {
+      refreshStatus();
+    }
   });
   return form;
 }
 
+// Links only: sites that are always caught, with a timeout or ban right away.
+function blockedSitesForm(filter) {
+  const form = el('form', { className: 'card stack', id: 'blocked-sites' });
+  const domains = listInput('blocked-domains', filter.blockedDomains, 'scam-site.example');
+
+  const choice = el('fieldset', { className: 'fieldset' });
+  choice.append(el('legend', { text: 'What the bot does' }));
+  const options = { delete: 'Only delete the message', timeout: 'Delete and a timeout', ban: 'Delete and ban (permanent)' };
+  const radios = Object.entries(options).map(([value, text]) => {
+    const radio = el('input', { type: 'radio', name: 'blockedAction', value });
+    radio.checked = filter.blockedAction === value;
+    const label = el('label', { className: 'checkbox' });
+    label.append(radio, ` ${text}`);
+    choice.append(label);
+    return radio;
+  });
+  const seconds = numberInput('blocked-timeout', filter.blockedTimeout, 1, 1209600);
+  const secondsField = field('Timeout in seconds', seconds, '600 = 10 minutes, 86400 = a day.');
+  const showSeconds = () => { secondsField.hidden = !radios.find((r) => r.value === 'timeout').checked; };
+  radios.forEach((radio) => radio.addEventListener('change', showSeconds));
+  showSeconds();
+
+  const message = el('input', { id: 'blocked-message', maxlength: '300' });
+  message.value = filter.blockedMessage;
+
+  const actions = el('div', { className: 'actions' });
+  actions.append(el('button', { text: 'Save blocked sites', type: 'submit' }));
+
+  form.append(
+    el('h2', { text: 'Blocked sites' }),
+    el('p', { text: 'Very bad links, like scams or shock sites. These are caught for everyone except you and your '
+      + 'moderators: also for VIPs, subscribers, regulars and with !permit, and also while the filter above is off. '
+      + 'There is no warning first: the bot acts right away.' }),
+    field('Blocked sites (one per line)', domains, 'Also their subdomains. A site here is blocked even if it is also on the allowed list.'),
+    choice,
+    secondsField,
+    field('What the bot says', message, '{user} is the chatter. Leave empty to say nothing.'),
+    actions,
+  );
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = {
+      blockedDomains: lines(domains.value),
+      blockedAction: radios.find((r) => r.checked)?.value || 'timeout',
+      blockedTimeout: Number(seconds.value),
+      blockedMessage: message.value,
+    };
+    if (body.blockedAction === 'ban' && filter.blockedAction !== 'ban'
+      && !confirm('Ban everyone who posts a blocked site? A ban lasts until you or a moderator unbans them.')) return;
+    if (await send('PUT', api('/api/moderation/links'), body, 'Blocked sites saved.')) {
+      filter.blockedAction = body.blockedAction;
+      refreshStatus();
+    }
+  });
+  return form;
+}
+
+// ---------- Both pages ----------
+
 function showStatus(result) {
   $('moderation-problem').textContent = result.problem || '';
   $('moderation-problem').hidden = !result.problem;
-  const { deleteMessages, timeouts } = result.streamerAllowed;
-  $('moderation-allowed').textContent = deleteMessages && timeouts
-    ? 'The streamer allowed both.'
-    : `Allowed with the streamer's login: delete messages ${deleteMessages ? 'yes' : 'no'}, timeouts ${timeouts ? 'yes' : 'no'}.`;
-  const items = result.recent.map((entry) => {
+  if ($('moderation-allowed')) {
+    const { deleteMessages, timeouts } = result.streamerAllowed;
+    $('moderation-allowed').textContent = deleteMessages && timeouts
+      ? 'The streamer allowed both.'
+      : `Allowed with the streamer's login: delete messages ${deleteMessages ? 'yes' : 'no'}, timeouts ${timeouts ? 'yes' : 'no'}.`;
+  }
+  const recent = PAGE_TYPE ? result.recent.filter((entry) => entry.type === PAGE_TYPE) : result.recent;
+  const items = recent.map((entry) => {
     const time = new Date(entry.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const fragment = document.createDocumentFragment();
     fragment.append(el('span', { className: 'muted', text: `${time} ` }), el('strong', { text: entry.user }),
@@ -134,14 +248,25 @@ async function fetchModeration() {
   return response.ok ? response.json() : null;
 }
 
-// The cards once (so refreshing never overwrites what you are typing), the status often.
+async function refreshStatus() {
+  const fresh = await fetchModeration();
+  if (!fresh) return;
+  showStatus(fresh);
+}
+
+// The forms are built once (so refreshing never overwrites what you are typing); the
+// status and recent actions often.
 (async () => {
   const result = await fetchModeration();
   if (!result) return showNotice('Could not load the filters.', 'error');
-  $('filters').replaceChildren(...result.filters.map((filter) => filterCard(filter, result.exemptGroups)));
+  if (FILTER_PAGE) {
+    const filter = result.filters.find((f) => f.type === PAGE_TYPE);
+    const forms = [filterForm(filter, result.exemptGroups)];
+    if (filter.type === 'links') forms.push(blockedSitesForm(filter));
+    FILTER_PAGE.replaceChildren(...forms);
+  } else {
+    $('filters').replaceChildren(...result.filters.map(overviewCard));
+  }
   showStatus(result);
-  every(5000, async () => {
-    const fresh = await fetchModeration();
-    if (fresh) showStatus(fresh);
-  });
+  setInterval(refreshStatus, 5000);
 })();

@@ -5,6 +5,9 @@
 //   again within 10 min   deleted, and a timeout of the filter's `timeout` seconds
 //                         (a filter with timeout 0 only ever deletes)
 //
+// Blocked sites (a setting of the Links filter) skip the warning: the bot deletes the
+// message and gives a timeout or a ban right away, also when the Links filter is off.
+//
 // The streamer and moderators are never checked; each filter can also skip VIPs,
 // subscribers and regulars. Messages from Shared Chat partner channels are not checked
 // (the bot cannot moderate another channel).
@@ -93,6 +96,14 @@ function isExempt(filter, event) {
   });
 }
 
+// The blocked site in this message (see blockedDomains in ./moderationStore.js), or null.
+// Everyone is checked except the streamer and moderators: no exempt groups, no !permit.
+function findBlockedSite(event, linksFilter) {
+  if (!linksFilter || linksFilter.blockedDomains.length === 0) return null;
+  if (hasBadge(event, 'broadcaster', 'moderator')) return null;
+  return findLinks(typedText(event)).find((host) => isAllowedHost(host, linksFilter.blockedDomains)) || null;
+}
+
 // The first filter (in the page's order) this message breaks, or null.
 function findViolation(event, filters, now = Date.now()) {
   if (hasBadge(event, 'broadcaster', 'moderator')) return null;
@@ -104,7 +115,8 @@ function findViolation(event, filters, now = Date.now()) {
 }
 
 // actions: { deleteMessage(channelId, messageId), timeout(channelId, userId, seconds, reason),
-// say(channelId, text) }; deleteMessage and timeout return true when it worked.
+// say(channelId, text) }; deleteMessage and timeout return true when it worked. A timeout
+// with seconds null is a ban.
 function createModeration(actions, now = Date.now) {
   const strikes = new Map(); // "channelId:userId" -> time of the last strike
   const recent = new Map(); // channelId -> [{ time, user, filter, action, text }], newest last
@@ -120,9 +132,13 @@ function createModeration(actions, now = Date.now) {
   // filter caught it: then the bot does not answer it as a command either.
   async function check(event) {
     const channelId = event.broadcaster_user_id;
-    const filters = store.listFilters(channelId).filter((filter) => filter.enabled);
-    if (filters.length === 0) return false;
+    const all = store.listFilters(channelId);
     const time = now();
+    const blocked = findBlockedSite(event, all.find((filter) => filter.type === 'links'));
+    if (blocked) return punishBlocked(event, all.find((filter) => filter.type === 'links'), blocked, time);
+
+    const filters = all.filter((filter) => filter.enabled);
+    if (filters.length === 0) return false;
     const filter = findViolation(event, filters, time);
     if (!filter) return false;
 
@@ -144,6 +160,7 @@ function createModeration(actions, now = Date.now) {
     remember(channelId, {
       time: new Date(time).toISOString(),
       user: event.chatter_user_name,
+      type: filter.type,
       filter: filter.label,
       action,
       text: event.message.text.slice(0, 100),
@@ -154,6 +171,37 @@ function createModeration(actions, now = Date.now) {
     return true;
   }
 
+  // A blocked site: delete, then a timeout or ban right away (blockedAction).
+  async function punishBlocked(event, links, site, time) {
+    const channelId = event.broadcaster_user_id;
+    const attempt = (fn) => Promise.resolve().then(fn).catch(() => false);
+    const deleted = await attempt(() => actions.deleteMessage(channelId, event.message_id));
+    const reason = `Blocked site ${site} (KjeldBot)`;
+    let action = deleted ? 'deleted' : 'could not delete: no permission';
+    if (links.blockedAction !== 'delete') {
+      const seconds = links.blockedAction === 'ban' ? null : links.blockedTimeout;
+      if (await attempt(() => actions.timeout(channelId, event.chatter_user_id, seconds, reason))) {
+        action = seconds === null ? 'banned' : `timeout of ${seconds} s`;
+      } else {
+        action += links.blockedAction === 'ban' ? ', could not ban' : ', could not time out';
+      }
+    }
+    remember(channelId, {
+      time: new Date(time).toISOString(),
+      user: event.chatter_user_name,
+      type: 'links',
+      filter: `Blocked site (${site})`,
+      action,
+      text: event.message.text.slice(0, 100),
+    });
+    console.log(`Bot: blocked site ${site} in #${event.broadcaster_user_login}: ${event.chatter_user_login} (${action})`);
+    if (links.blockedMessage) {
+      await Promise.resolve().then(() => actions.say(channelId, links.blockedMessage.replace(/\{user\}/gi, event.chatter_user_name)))
+        .catch((err) => console.error('Bot: moderation message failed:', err.message));
+    }
+    return true;
+  }
+
   // The channel's recent actions, newest first.
   const recentActions = (channelId) => (recent.get(channelId) || []).slice().reverse();
 
@@ -161,5 +209,5 @@ function createModeration(actions, now = Date.now) {
 }
 
 module.exports = {
-  createModeration, findViolation, findLinks, permit, PERMIT_MS, STRIKE_WINDOW_MS,
+  createModeration, findViolation, findBlockedSite, findLinks, permit, PERMIT_MS, STRIKE_WINDOW_MS,
 };

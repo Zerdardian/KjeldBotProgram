@@ -1,0 +1,17 @@
+<!-- One moderation filter (/<name>/moderation/<filter>). The form is built by
+     src/public/js/moderation.js; data-type says which filter. -->
+<p><a href="/{{login}}/moderation">&larr; Moderation</a></p>
+<h1>{{label}}</h1>
+<p class="muted">{{does}}</p>
+
+<p id="moderation-problem" class="notice notice--error notice--inline" role="status" hidden></p>
+
+<div id="filter-page" class="stack" data-type="{{type}}">
+  <p class="muted">Loading...</p>
+</div>
+
+<section class="card">
+  <h2>What this filter did</h2>
+  <ul id="moderation-recent" class="list"></ul>
+  <p class="muted">Since the bot last started, newest first.</p>
+</section>

@@ -163,6 +163,43 @@ test('!permit: for moderators, gives 60 seconds', async () => {
   assert.equal(findViolation(message('bit.ly/x', { login: 'linker' }), filters), null);
 });
 
+test('blocked sites: checked and cleaned like allowed sites', () => {
+  const links = store.updateFilter(CH, 'links', { blockedDomains: ['https://www.Scam.example/free', 'scam.example', ''] });
+  assert.deepEqual(links.blockedDomains, ['scam.example']);
+  assert.throws(() => store.updateFilter(CH, 'links', { blockedAction: 'explode' }), /blockedAction/);
+  assert.throws(() => store.updateFilter(CH, 'links', { blockedTimeout: 0 }), /whole number/);
+  store.updateFilter(CH, 'links', { blockedDomains: [] });
+});
+
+test('blocked sites: right away, for everyone but mods, also with the filter off or !permit', async () => {
+  store.updateFilter(CH, 'links', {
+    enabled: false, blockedDomains: ['scam.xyz'], blockedAction: 'timeout', blockedTimeout: 3600, exempt: ['vip'],
+  });
+  const { done, actions } = fakeActions();
+  const moderation = createModeration(actions, () => 1000);
+  permit(CH, 'viewer', 0);
+
+  assert.equal(await moderation.check(message('free nitro at gift.scam.xyz/x', { badges: [{ set_id: 'vip' }] })), true);
+  assert.deepEqual(done, ['delete m1', 'timeout 77 3600 (Blocked site gift.scam.xyz (KjeldBot))',
+    'say viewer, that site is not allowed here.']);
+  assert.equal(moderation.recentActions(CH)[0].type, 'links');
+  assert.equal(moderation.recentActions(CH)[0].action, 'timeout of 3600 s');
+
+  // Other links: the Links filter is off, so nothing happens. Moderators: never checked.
+  assert.equal(await moderation.check(message('see youtube.com')), false);
+  assert.equal(await moderation.check(message('scam.xyz', { badges: [{ set_id: 'moderator' }] })), false);
+
+  // Ban: a timeout without seconds. Empty message: the bot says nothing.
+  store.updateFilter(CH, 'links', { blockedAction: 'ban', blockedMessage: '' });
+  done.length = 0;
+  await moderation.check(message('scam.xyz'));
+  assert.deepEqual(done, ['delete m1', 'timeout 77 null (Blocked site scam.xyz (KjeldBot))']);
+  assert.equal(moderation.recentActions(CH)[0].action, 'banned');
+  store.updateFilter(CH, 'links', {
+    blockedDomains: [], blockedAction: 'timeout', blockedMessage: '{user}, that site is not allowed here.', exempt: [],
+  });
+});
+
 // ---------- API and page ----------
 
 let app;
@@ -200,4 +237,17 @@ test('page: /<you>/moderation, in the menu', async () => {
   assert.match(html, /id="filters"/);
   assert.match(html, /href="\/normal_user\/moderation" aria-current="page"/);
   assert.equal((await app.request('/normal_user/moderation', { as: 'other' })).status, 404);
+});
+
+test('page: one page per filter, under Moderation', async () => {
+  const res = await app.request('/normal_user/moderation/links', { as: 'normal' });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /<h1>Links<\/h1>/);
+  assert.match(html, /data-type="links"/);
+  assert.match(html, /href="\/normal_user\/moderation" aria-current="page"/); // Menu: still Moderation.
+  assert.equal((await app.request('/normal_user/moderation/CAPS', { as: 'normal' })).status, 200);
+  assert.equal((await app.request('/normal_user/moderation/nope', { as: 'normal' })).status, 404);
+  assert.equal((await app.request('/normal_user/moderation/links', { as: 'modOnly' })).status, 200);
+  assert.equal((await app.request('/normal_user/moderation/links', { as: 'other' })).status, 404);
 });

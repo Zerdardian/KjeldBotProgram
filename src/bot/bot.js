@@ -216,7 +216,8 @@ const moderation = createModeration({
       + `&moderator_id=${encodeURIComponent(moderatorId)}&message_id=${encodeURIComponent(messageId)}`),
   timeout: (channelId, userId, seconds, reason) => moderate(channelId, 'moderator:manage:banned_users', 'POST',
     (moderatorId) => `/moderation/bans?broadcaster_id=${encodeURIComponent(channelId)}&moderator_id=${encodeURIComponent(moderatorId)}`,
-    { data: { user_id: userId, duration: seconds, reason } }),
+    // No duration: a ban (for blocked sites, see ./moderation.js).
+    { data: { user_id: userId, ...(seconds ? { duration: seconds } : {}), reason } }),
   say: (channelId, text) => say(channelId, text),
 });
 

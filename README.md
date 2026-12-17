@@ -54,7 +54,8 @@ Restart the server after changing `.env`.
 | `/<your name>/commands` | your channel's custom commands (read-only for everyone else) |
 | `/<your name>/counters` | your counters, like `!deaths` |
 | `/<your name>/quotes` | your quotes (read-only for everyone else) |
-| `/<your name>/moderation` | the moderation filters, and what the bot did |
+| `/<your name>/moderation` | the moderation filters at a glance (on/off, main settings), and what the bot did |
+| `/<your name>/moderation/<filter>` | one filter's settings (`links`, `caps`, `words`, `emotes`), and what it did |
 | `/<your name>/chat` | recent chat in your channel, and saying something as the bot |
 | `/<your name>/events` | what the bot says on follows, subs, raids and bits, and the Discord post when you go live |
 | `/<your name>/moderators` | who may help manage your channel, and what each of them may do |
@@ -365,8 +366,11 @@ Moderators who already had the Commands permission got both.
 
 ## Moderation filters
 
-On **Moderation** (`/<your name>/moderation`) you turn on filters for your chat. All are
-off until you turn them on.
+On **Moderation** (`/<your name>/moderation`) you see every filter at a glance: on or
+off, its main settings, and a **Settings** button to its own page
+(`/<your name>/moderation/links`, `.../caps`, `.../words`, `.../emotes`). All filters are
+off until you turn them on. Each filter having its own page leaves room for extras that
+only fit one filter, like the blocked sites of the Links filter.
 
 | Filter | Catches | Own settings |
 | --- | --- | --- |
@@ -385,7 +389,18 @@ What the bot does:
 - You and your moderators are never checked. Per filter you can also skip VIPs,
   subscribers or regulars.
 - Messages typed in a Shared Chat partner's channel are not checked.
-- **What the bot did** on the page lists the last 50 actions since the bot started.
+- **What the bot did** on the page lists the last 50 actions since the bot started (on a
+  filter's page: only that filter's).
+
+**Blocked sites** (on the Links page): very bad links, like scams, IP grabbers or shock
+sites. They work differently from the rest:
+
+- Caught for everyone except you and your moderators: also VIPs, subscribers, regulars
+  and viewers with `!permit`, and also while the Links filter itself is off.
+- No warning first: the bot deletes the message and right away gives a **timeout**
+  (default 10 minutes), a **ban**, or nothing more (**only delete**), as you choose.
+- Their subdomains count too, and a site on both lists is blocked.
+- Its own message (default "{user}, that site is not allowed here."); empty = say nothing.
 
 **Permission:** Twitch only lets a moderator delete messages and give timeouts. The bot
 does it itself when it is a moderator in your channel (`/mod <botname>`) and the bot
@@ -504,7 +519,7 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | `PUT /api/quotes/<number>` | Quotes | changes any of `text`, `game` |
 | `DELETE /api/quotes/<number>` | Quotes | removes a quote |
 | `GET /api/moderation` | Moderation | the filters, what the bot did (`recent`), a `problem` if deleting failed, and `streamerAllowed` |
-| `PUT /api/moderation/<filter>` | Moderation | changes a filter (`links`, `caps`, `words`, `emotes`): any of `enabled`, `exempt` (`["vip","subscriber","regular"]`), `timeout` (seconds), `message`, and `allowedDomains` / `minLength`, `percent` / `words` / `max` |
+| `PUT /api/moderation/<filter>` | Moderation | changes a filter (`links`, `caps`, `words`, `emotes`): any of `enabled`, `exempt` (`["vip","subscriber","regular"]`), `timeout` (seconds), `message`, and `allowedDomains`, `blockedDomains`, `blockedAction` (`delete`, `timeout`, `ban`), `blockedTimeout`, `blockedMessage` / `minLength`, `percent` / `words` / `max` |
 | `GET /api/events` | Bot settings | the event settings of the channel, and its recent events |
 | `PUT /api/events/<type>` | Bot settings | changes any of `enabled`, `message`, `minAmount`, `discordWebhook` (`online` only; `""` removes it) |
 | `POST /api/events/<type>/test` | Bot settings | answers a made-up event: `{"said": ...}`, `{"posted": ...}` or `{"skipped": reason}` |

@@ -11,7 +11,8 @@
 //   /<username>/commands/<name>  one of your commands: text, cooldown, who, keywords
 //   /<username>/counters  your counters (!deaths, {counter:deaths})
 //   /<username>/quotes    your quotes. For everyone else: a read-only list
-//   /<username>/moderation  moderation filters: links, capital letters, words, emotes
+//   /<username>/moderation  moderation: the filters at a glance, and what the bot did
+//   /<username>/moderation/<filter>  one filter's settings (links, caps, words, emotes)
 //   /<username>/chat      your chat, and saying something as the bot
 //   /<username>/events    what the bot says on follows, subs, raids and bits; Discord
 //                         post when the stream starts
@@ -30,6 +31,7 @@ const { sendPage, sendError, twitchLoginButton } = require('./layout');
 const { escapeHtml } = require('./renderView');
 const { findChannelByLogin } = require('./bot/channelStore');
 const { loadToken } = require('./bot/tokenStore');
+const moderationStore = require('./bot/moderationStore');
 const { listCommands, getCommand, normalizeName } = require('./bot/commandStore');
 const { listBuiltins, getBuiltin } = require('./bot/builtinCommands');
 const { listQuotes } = require('./bot/quoteStore');
@@ -308,6 +310,21 @@ function setupPages(app) {
       access,
     });
   }));
+
+  app.get('/:username/moderation/:type', (req, res, next) => {
+    const type = req.params.type.toLowerCase();
+    if (!moderationStore.FILTERS[type]) return next(); // Not a filter: 404.
+    channelPage(`moderation/${type}`, 'moderation', (req2, res2, user, access) => {
+      const filter = moderationStore.FILTERS[type];
+      sendPage(req2, res2, {
+        title: access.isOwner ? `${filter.label} filter` : `${access.channel.displayName}'s ${filter.label.toLowerCase()} filter`,
+        view: 'moderation-filter',
+        values: { type, label: filter.label, does: filter.does, login: access.channel.login, channelName: channelName(access) },
+        scripts: ['moderation'],
+        access,
+      });
+    })(req, res, next);
+  });
 
   app.get('/:username/chat', channelPage('chat', 'chat', (req, res, user, access) => {
     sendPage(req, res, {

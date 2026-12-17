@@ -9,6 +9,11 @@
 //             (the first time is a warning). 0 = only delete the message, never a timeout.
 //   message   what the bot says in chat when it acts ({user} is the chatter)
 // plus their own settings (see FILTERS).
+//
+// The Links filter also has "blocked sites" (blockedDomains): very bad links (scams,
+// shock sites) that are always caught, also when the Links filter is off, for VIPs,
+// subscribers, regulars and viewers with !permit. No warning first: the bot acts right
+// away with blockedAction ('delete', 'timeout' for blockedTimeout seconds, or 'ban').
 
 const { db } = require('../db');
 const { CommandError } = require('./commandRules');
@@ -18,6 +23,7 @@ const MAX_TIMEOUT = 1209600; // 14 days: Twitch's longest timeout.
 const MAX_MESSAGE_LENGTH = 300;
 const MAX_WORDS = 200;
 const MAX_DOMAINS = 50;
+const BLOCKED_ACTIONS = ['delete', 'timeout', 'ban'];
 
 // The filters, in the order the page shows them.
 //   label     name on the page
@@ -28,7 +34,13 @@ const FILTERS = {
     label: 'Links',
     does: 'Links to websites. Moderators can allow one viewer a link with !permit <name> (for 60 seconds).',
     message: '{user}, please ask a moderator before posting links.',
-    defaults: { allowedDomains: ['clips.twitch.tv'] },
+    defaults: {
+      allowedDomains: ['clips.twitch.tv'],
+      blockedDomains: [],
+      blockedAction: 'timeout',
+      blockedTimeout: 600,
+      blockedMessage: '{user}, that site is not allowed here.',
+    },
   },
   caps: {
     label: 'Capital letters',
@@ -104,6 +116,21 @@ function checkChanges(type, changes) {
     // Cleaned first, so "https://www.youtube.com/x" and "youtube.com" become one.
     clean.allowedDomains = [...new Set(cleanList(changes.allowedDomains, MAX_DOMAINS, 'Allowed sites').map(cleanDomain).filter(Boolean))];
   }
+  if (type === 'links') {
+    if (changes.blockedDomains !== undefined) {
+      clean.blockedDomains = [...new Set(cleanList(changes.blockedDomains, MAX_DOMAINS, 'Blocked sites').map(cleanDomain).filter(Boolean))];
+    }
+    if (changes.blockedAction !== undefined) {
+      if (!BLOCKED_ACTIONS.includes(changes.blockedAction)) throw new CommandError(`blockedAction must be one of: ${BLOCKED_ACTIONS.join(', ')}.`);
+      clean.blockedAction = changes.blockedAction;
+    }
+    if (changes.blockedTimeout !== undefined) clean.blockedTimeout = wholeNumber(changes.blockedTimeout, 1, MAX_TIMEOUT, 'The blocked sites timeout');
+    if (changes.blockedMessage !== undefined) {
+      const message = String(changes.blockedMessage).trim();
+      if (message.length > MAX_MESSAGE_LENGTH) throw new CommandError(`The message is too long (at most ${MAX_MESSAGE_LENGTH} characters).`);
+      clean.blockedMessage = message; // Empty: the bot says nothing.
+    }
+  }
   if (type === 'caps') {
     if (changes.minLength !== undefined) clean.minLength = wholeNumber(changes.minLength, 1, 500, 'The minimum length');
     if (changes.percent !== undefined) clean.percent = wholeNumber(changes.percent, 1, 100, 'The percentage');
@@ -139,5 +166,5 @@ function updateFilter(channelId, type, changes) {
 }
 
 module.exports = {
-  FILTERS, FILTER_TYPES, EXEMPT_GROUPS, MAX_TIMEOUT, getFilter, listFilters, updateFilter,
+  FILTERS, FILTER_TYPES, EXEMPT_GROUPS, BLOCKED_ACTIONS, MAX_TIMEOUT, getFilter, listFilters, updateFilter,
 };
