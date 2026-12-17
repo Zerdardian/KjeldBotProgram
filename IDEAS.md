@@ -5,6 +5,11 @@ where they fit.
 
 Size is a rough guess: **S** is about an hour, **M** an evening, **L** several sessions.
 
+## Top priority
+
+- [ ] **Hosting: put it online** (a VPS or hosting service), so the bot also runs when your PC is off. Needs: a server with Node 22, the app kept running (pm2 or systemd), HTTPS with a domain (also for the Twitch login redirect), `.env` on the server, and backups copied off the server. (M–L)
+- [ ] **Stream Deck support**: buttons on an Elgato Stream Deck that make the bot do things: run a command, post a message, start a timer, raise a counter, shoutout, panic button, switch a title preset. First step: a secret link per channel and action, which works with Stream Deck's "Website" action or a plugin that sends web requests. Later maybe our own Stream Deck plugin that shows live state (counter value, bot on or off). (M, plugin L)
+
 ## Quick wins
 
 - [x] **Update the README intro**: it still says "Early stage" and lists features as planned that are already built. (S)
@@ -83,13 +88,12 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 ## Technical
 
 - [x] **GitHub Actions**: run `npm test` automatically on every push. (S)
-- [ ] **Put it online** (a VPS or hosting service), so the bot also runs when your PC is off. (M–L)
 - [x] **Automatic database backups**. (S)
 - [ ] **Version check**: `/admin` shows the running version and says when a newer version is on GitHub, with what changed. (S)
 
 ## Suggested order
 
-1. README intro update and GitHub Actions (quick, and the README is the first thing people see)
-2. Command aliases and shoutout
-3. Putting the bot online
-4. Alerts on stream
+1. Hosting: put it online
+2. Stream Deck support
+3. Alerts on stream (with channel point redemptions)
+4. The rest of the small (S) ideas
