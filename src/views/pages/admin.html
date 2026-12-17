@@ -21,3 +21,19 @@
   <h2>Channels</h2>
   <ul id="admin-channels" class="list"></ul>
 </section>
+
+<section class="card">
+  <h2>Allowed accounts</h2>
+  <p class="muted">
+    Twitch accounts that may log in and add the bot to their own channel.
+    Accounts from <code>.env</code> (bot admins and <code>DASHBOARD_ALLOWED_USERS</code>) can only be changed there.
+  </p>
+  <form id="allowed-add" class="form-row">
+    <div class="field">
+      <label for="allowed-login">Twitch name</label>
+      <input id="allowed-login" name="login" maxlength="26" required autocomplete="off" placeholder="somestreamer">
+    </div>
+    <button type="submit">Allow</button>
+  </form>
+  <ul id="allowed-list" class="list"></ul>
+</section>

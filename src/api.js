@@ -32,6 +32,9 @@
 //   DELETE /api/moderators/:login owner: remove a moderator
 //   POST   /api/bot/start    admins: turn the bot on
 //   POST   /api/bot/stop     admins: turn the bot off (in every channel)
+//   GET    /api/admin/allowed        admins: every account that may log in, and where it comes from
+//   POST   /api/admin/allowed        admins: allow { "login": "somestreamer" } to log in
+//   DELETE /api/admin/allowed/:login admins: take an account added on /admin off the list
 //
 // Which channel: your own, or add ?channel=<name> for a channel you help manage as a
 // moderator. Before each endpoint above is what you need in that channel: "owner" (it
@@ -45,7 +48,7 @@
 const express = require('express');
 const { version } = require('../package.json');
 const bot = require('./bot/bot');
-const { isAdmin, isAllowed } = require('./access');
+const { isAdmin, isAllowed, listAllowed, addAllowed, removeAllowed } = require('./access');
 const { accessTo, allows } = require('./channelAccess');
 const moderators = require('./moderatorStore');
 const commands = require('./bot/commandStore');
@@ -307,6 +310,24 @@ router.post('/bot/start', requireAdmin, async (req, res) => {
 router.post('/bot/stop', requireAdmin, (req, res) => {
   bot.stop();
   res.json(botStatusFor(req.session.user, accessTo(req.session.user, req.session.user.login)));
+});
+
+// Who may log in. BOT_ADMINS and DASHBOARD_ALLOWED_USERS in .env are listed too, but
+// can only be changed in .env.
+router.get('/admin/allowed', requireAdmin, (req, res) => {
+  res.json({ allowed: listAllowed() });
+});
+
+router.post('/admin/allowed', requireAdmin, (req, res) => {
+  const entry = addAllowed(req.body?.login, req.session.user.login);
+  console.log(`${req.session.user.login} allowed ${entry.login} to use the bot`);
+  res.status(201).json({ allowed: entry });
+});
+
+router.delete('/admin/allowed/:login', requireAdmin, (req, res) => {
+  const login = removeAllowed(req.params.login);
+  console.log(`${req.session.user.login} took ${login} off the allowed list`);
+  res.json({ removed: true });
 });
 
 // Unknown /api/... address: answer with JSON instead of the HTML 404 page.

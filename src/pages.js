@@ -2,7 +2,7 @@
 // its own content from src/views/pages/.
 //
 //   /                     main page: what KjeldBot can do (for everyone)
-//   /admin                bot admins: bot account, start/stop, all channels
+//   /admin                bot admins: bot account, start/stop, all channels, allowed accounts
 //   /<username>/          your dashboard: the bot in your channel
 //   /<username>/profile   your Twitch profile
 //   /<username>/commands  your commands. For everyone else: a read-only list (public,

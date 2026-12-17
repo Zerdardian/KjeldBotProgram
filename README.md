@@ -36,9 +36,11 @@ The dashboard uses "Log in with Twitch". This needs a Twitch app, created once:
 5. Fill `SESSION_SECRET` and `TOKEN_ENCRYPTION_KEY` each with their own random string:
    `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 6. Put your own Twitch name in `BOT_ADMINS`. Admins can log in and manage the bot itself.
-7. Put the Twitch names of streamers who may use the bot in `DASHBOARD_ALLOWED_USERS`
-   (separate names with commas). Only admins, these accounts, and the
-   [moderators](#moderators) they pick can log in.
+7. Optional: put the Twitch names of streamers who may use the bot in
+   `DASHBOARD_ALLOWED_USERS` (separate names with commas). You can also add them later
+   on `/admin`, under **Allowed accounts**, without restarting. Only admins, these
+   accounts, and the [moderators](#moderators) they pick can log in. Admins can only be
+   set in `.env`.
 
 Restart the server after changing `.env`.
 
@@ -53,7 +55,7 @@ Restart the server after changing `.env`.
 | `/<your name>/events` | what the bot says on follows, subs, raids and bits, and the Discord post when you go live |
 | `/<your name>/moderators` | who may help manage your channel, and what each of them may do |
 | `/<your name>/profile` | your Twitch profile |
-| `/admin` | bot admins only: bot account, start/stop, all channels |
+| `/admin` | bot admins only: bot account, start/stop, all channels, who may log in |
 
 **Header and footer:** logged in, the top right shows your Twitch profile picture and name
 (a link to your profile) with **Log out**; the footer shows your account again, with Profile
@@ -280,7 +282,7 @@ permissions. Every event goes through `src/bot/channelEvents.js`, which also emi
 Everything is saved in one SQLite database: `data/kjeldbot.db` (ignored by git). Tables:
 `channels` (where the bot is), `commands` (custom commands), `builtin_commands` (your
 settings for the built-ins), `regulars`, `moderators` (dashboard moderators and their
-permissions), `bot_account` (the bot's
+permissions), `allowed_users` (accounts allowed on `/admin`), `bot_account` (the bot's
 Twitch tokens) and `sessions` (dashboard logins, so a restart does not log you out).
 
 The bot's tokens are encrypted (AES-256-GCM) with `TOKEN_ENCRYPTION_KEY` from `.env`, so
@@ -347,6 +349,9 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | `DELETE /api/moderators/<name>` | streamer | removes a moderator |
 | `POST /api/bot/start` | admin | turns the bot on |
 | `POST /api/bot/stop` | admin | turns the bot off in every channel |
+| `GET /api/admin/allowed` | admin | everyone who may log in, with `source`: `admin` / `env` (from `.env`) or `site` |
+| `POST /api/admin/allowed` | admin | allows `{"login": "somestreamer"}` to log in and add the bot |
+| `DELETE /api/admin/allowed/<name>` | admin | takes an account added on `/admin` off the list (`.env` ones: change `.env`) |
 
 **Which channel:** endpoints work on your own channel. Add `?channel=<name>` to use a
 channel you help manage as a moderator (for example `GET /api/commands?channel=kjeld`).

@@ -223,4 +223,19 @@ module.exports = [
       `);
     },
   },
+  {
+    name: 'allowed users table',
+    up(db) {
+      db.exec(`
+        -- Extra Twitch accounts that may log in and add the bot to their channel, added by
+        -- a bot admin on /admin. Next to DASHBOARD_ALLOWED_USERS in .env, which still counts.
+        -- Admins (BOT_ADMINS) stay in .env only.
+        CREATE TABLE allowed_users (
+          login    TEXT PRIMARY KEY,                   -- Twitch name, lowercase
+          added_by TEXT NOT NULL,                      -- the admin who added it
+          added_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
+    },
+  },
 ];
