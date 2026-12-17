@@ -8,7 +8,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 ## Top priority
 
 - [ ] **Hosting: put it online** (a VPS or hosting service), so the bot also runs when your PC is off. Needs: a server with Node 22, the app kept running (pm2 or systemd), HTTPS with a domain (also for the Twitch login redirect), `.env` on the server, and backups copied off the server. (M–L)
-- [ ] **Stream Deck support**: buttons on an Elgato Stream Deck that make the bot do things: run a command, post a message, start a timer, raise a counter, shoutout, panic button, switch a title preset. First step: a secret link per channel and action, which works with Stream Deck's "Website" action or a plugin that sends web requests. Later maybe our own Stream Deck plugin that shows live state (counter value, bot on or off). (M, plugin L)
+- [ ] **API keys**: a safe way for other programs (Stream Deck, scripts, a future app) to use the API without logging in. The streamer makes keys on the dashboard, each with a name, the channel it is for and what it may do (for example only "run commands" and "counters"), like the moderator permissions. The key is shown once and only a hash of it is stored; keys can be removed at any time and show when they were last used. Sent as `Authorization: Bearer <key>`, only over HTTPS, with a rate limit per key. Every action with a key is logged. (M)
+- [ ] **Stream Deck support**: buttons on an Elgato Stream Deck that make the bot do things: run a command, post a message, start a timer, raise a counter, shoutout, panic button, switch a title preset. First step: web requests with an API key (see below), which work with a Stream Deck plugin that sends web requests. Later maybe our own Stream Deck plugin that shows live state (counter value, bot on or off). (M, plugin L)
 
 ## Quick wins
 
@@ -94,6 +95,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 ## Suggested order
 
 1. Hosting: put it online
-2. Stream Deck support
-3. Alerts on stream (with channel point redemptions)
-4. The rest of the small (S) ideas
+2. API keys
+3. Stream Deck support
+4. Alerts on stream (with channel point redemptions)
+5. The rest of the small (S) ideas
