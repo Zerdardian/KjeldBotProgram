@@ -56,6 +56,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
   (`src/bot/channelEvents.js`), so the page only has to listen. Needs a secret link per
   channel (the page is opened by OBS, not logged in), uploads for pictures and sounds, and
   live updates to the page (server-sent events). (L)
+  - **Channel point redemptions** in the same overlay: per reward its own alert, with custom extras: a picture or GIF, a sound, text with `{user}` and `{input}`, its own colors, or custom HTML/CSS for streamers who want to build something themselves. (M)
+  - **Chat overlay** (maybe): chat as a browser source for OBS, in the streamer's own style. (M)
 
 ## Streamer tools
 
@@ -66,6 +68,9 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Dashboard
 
+- [ ] **Undo after deleting**: a deleted command, quote, counter or timer can be restored for a few minutes ("Deleted. Undo"). (S)
+- [ ] **Two-step confirm for dangerous actions**: removing the bot from a channel, removing a moderator, deleting lists. Includes **deleting your account**: a streamer can remove everything KjeldBot keeps about them from our database (commands, settings, tokens, logs), after typing their channel name to confirm. (S–M)
+- [ ] **Title and game presets**: save sets of title, game and tags, and switch with one click on the dashboard (or `!preset <name>` in chat). How exactly it works: to decide (which fields, who may use it, also on a schedule?). (S–M)
 - [ ] **Light and dark mode**: follows the system setting, with a toggle in the footer that is remembered. (S)
 - [ ] **Translations (Dutch first)**: in the future, the whole app and the bot's chat messages in more languages. Every text in one place per language; the streamer chooses the bot's language, each user the dashboard's. (L)
 - [ ] **Bot moderator button** in the channel settings: shows whether the bot is a moderator in the channel, with one button to make it a moderator, or to remove that if it is one. Uses Twitch's moderators API (`POST` / `DELETE /moderation/moderators`), which needs the streamer's `channel:manage:moderators` permission (an extra one in [bot permissions](README.md#bot-permissions)). (S)
@@ -80,6 +85,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 - [x] **GitHub Actions**: run `npm test` automatically on every push. (S)
 - [ ] **Put it online** (a VPS or hosting service), so the bot also runs when your PC is off. (M–L)
 - [x] **Automatic database backups**. (S)
+- [ ] **Version check**: `/admin` shows the running version and says when a newer version is on GitHub, with what changed. (S)
 
 ## Suggested order
 
