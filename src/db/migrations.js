@@ -143,4 +143,26 @@ module.exports = [
       `);
     },
   },
+  {
+    name: 'moderators table',
+    up(db) {
+      db.exec(`
+        -- Dashboard moderators: people a streamer lets help manage their channel on the
+        -- dashboard. Separate from Twitch's own moderators. See src/moderatorStore.js.
+        CREATE TABLE moderators (
+          channel_id           TEXT NOT NULL, -- Twitch id of the streamer's channel
+          channel_login        TEXT NOT NULL, -- the streamer's Twitch name, for /<name>/ addresses
+          channel_display_name TEXT NOT NULL,
+          moderator_login      TEXT NOT NULL, -- Twitch name of the moderator (lowercase)
+          moderator_id         TEXT,          -- their Twitch id, saved the first time they log in
+          permissions          TEXT NOT NULL DEFAULT '["commands"]', -- JSON list, see PERMISSIONS
+          added_by             TEXT NOT NULL,
+          added_at             TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, moderator_login)
+        );
+        CREATE INDEX moderators_login ON moderators (moderator_login);
+        CREATE INDEX moderators_id ON moderators (moderator_id);
+      `);
+    },
+  },
 ];

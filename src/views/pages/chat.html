@@ -1,12 +1,12 @@
-<h1>Chat in your channel</h1>
+<h1>Chat in {{channelName}}</h1>
 <p>Bot: <span id="bot-status" class="status">loading...</span></p>
 
-<p id="chat-off" class="card" hidden>The bot is not in your channel. <a href="/{{login}}/">Add it on your dashboard</a> to see your chat here.</p>
+<p id="chat-off" class="card" hidden>The bot is not in {{channelName}}. <a href="/{{login}}/">Add it on the dashboard</a> to see the chat here.</p>
 
 <div id="chat-on" hidden>
   <section class="card">
     <h2>Say something as the bot</h2>
-    <p>In your channel: <span id="channel-state" class="status">-</span></p>
+    <p>In {{channelName}}: <span id="channel-state" class="status">-</span></p>
     <form id="bot-say" class="form-row">
       <div class="field field--grow">
         <label for="say-message">Message</label>

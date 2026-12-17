@@ -1,4 +1,5 @@
-// /<username>/commands: the custom commands of your channel, and your regulars.
+// /<username>/commands: the custom commands of a channel, and its regulars. A moderator
+// only gets the parts they may use: the other sections are hidden by the server.
 
 // Builds one table cell. text goes in with textContent, so it stays plain text.
 function cell(text, className) {
@@ -25,7 +26,7 @@ function link(label, href, className) {
   return a;
 }
 
-const commandUrl = (name) => `/api/commands/${encodeURIComponent(name)}`;
+const commandUrl = (name) => api(`/api/commands/${encodeURIComponent(name)}`);
 // The edit page of a command: this page's address + /<name> (without "!").
 const editPage = (name) => `${window.location.pathname.replace(/\/+$/, '')}/${encodeURIComponent(name)}`;
 
@@ -92,7 +93,8 @@ function renderCommands(commands) {
 }
 
 async function loadCommands() {
-  const response = await fetch('/api/commands');
+  if ($('commands').hidden) return; // No permission for commands.
+  const response = await fetch(api('/api/commands'));
   if (response.ok) renderCommands((await response.json()).commands);
 }
 
@@ -111,7 +113,7 @@ $('command-add').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.target;
   const name = form.elements.name.value.trim().toLowerCase();
-  const ok = await commandAction('POST', '/api/commands', {
+  const ok = await commandAction('POST', api('/api/commands'), {
     name,
     response: form.elements.response.value,
   }, `Command !${name} added. Click Edit for more settings.`);
@@ -121,7 +123,8 @@ $('command-add').addEventListener('submit', async (event) => {
 // ---------- Regulars ----------
 
 async function loadRegulars() {
-  const response = await fetch('/api/regulars');
+  if ($('regulars').hidden) return; // No permission for regulars.
+  const response = await fetch(api('/api/regulars'));
   if (!response.ok) return;
   const { regulars } = await response.json();
   const items = regulars.map((regular) => {
@@ -129,7 +132,7 @@ async function loadRegulars() {
     const login = document.createElement('strong');
     login.textContent = regular.login;
     fragment.append(login, ' ', button('Remove', 'button--danger button--small', async () => {
-      await send('DELETE', `/api/regulars/${encodeURIComponent(regular.login)}`, {}, `${regular.login} is no longer a regular.`);
+      await send('DELETE', api(`/api/regulars/${encodeURIComponent(regular.login)}`), {}, `${regular.login} is no longer a regular.`);
       loadRegulars();
     }));
     return fragment;
@@ -141,7 +144,7 @@ $('regular-add').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.target;
   const login = form.elements.login.value.trim().replace(/^@/, '').toLowerCase();
-  if (await send('POST', '/api/regulars', { login }, `${login} is now a regular.`)) form.reset();
+  if (await send('POST', api('/api/regulars'), { login }, `${login} is now a regular.`)) form.reset();
   loadRegulars();
 });
 

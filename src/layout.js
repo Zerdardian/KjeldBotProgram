@@ -3,7 +3,7 @@
 // at startup with the version and the live reload script.
 
 const { renderView, escapeHtml } = require('./renderView');
-const { isAdmin } = require('./access');
+const { isAdmin, isAllowed } = require('./access');
 
 let settings = { version: '', liveReloadScript: '' };
 
@@ -21,10 +21,15 @@ function navHtml(user, currentPath) {
     return '<ul class="nav-links"><li><a class="button" href="/auth/twitch">Log in with Twitch</a></li></ul>';
   }
   const me = `/${user.login}`;
+  // Someone who may only log in as a moderator of other channels has no channel pages.
+  const ownChannel = isAllowed(user.login);
   const links = [
     [`${me}/`, 'Dashboard'],
-    [`${me}/commands`, 'Commands'],
-    [`${me}/chat`, 'Chat'],
+    ...(ownChannel ? [
+      [`${me}/commands`, 'Commands'],
+      [`${me}/chat`, 'Chat'],
+      [`${me}/moderators`, 'Moderators'],
+    ] : []),
     [`${me}/profile`, 'Profile'],
     ...(isAdmin(user.login) ? [['/admin', 'Admin']] : []),
   ];
@@ -43,9 +48,38 @@ function navHtml(user, currentPath) {
           </form>`;
 }
 
+// The pages of a channel a moderator may open, as [path, label]: for the bar above
+// someone else's channel pages.
+const PAGE_PERMISSIONS = [
+  ['', 'Dashboard', null],
+  ['commands', 'Commands', ['commands', 'regulars']],
+  ['chat', 'Chat', ['chat']],
+];
+
+// For a moderator on someone else's channel page: a bar saying whose channel this is,
+// with links to the pages of that channel they may open. '' on your own pages.
+function channelBarHtml(access, currentPath) {
+  if (!access || access.isOwner) return '';
+  const base = `/${access.channel.login}`;
+  const links = PAGE_PERMISSIONS
+    .filter(([, , needs]) => !needs || needs.some((p) => access.permissions.includes(p)))
+    .map(([sub, label]) => {
+      const href = `${base}/${sub}`;
+      const current = samePath(href, currentPath) || (sub && currentPath.toLowerCase().startsWith(`${href}/`))
+        ? ' aria-current="page"' : '';
+      return `<li><a href="${escapeHtml(href)}"${current}>${label}</a></li>`;
+    });
+  return `<nav class="channel-bar" aria-label="${escapeHtml(access.channel.displayName)}'s channel">
+        <p>You are helping manage <strong>${escapeHtml(access.channel.displayName)}</strong>'s channel</p>
+        <ul class="channel-bar__links">${links.join('')}</ul>
+      </nav>`;
+}
+
 // Sends a page: the layout, with the content of src/views/pages/<view>.html.
 // scripts: browser scripts from src/public/js/ for this page (common.js comes first).
-function sendPage(req, res, { title, view, values = {}, scripts = [], status = 200 }) {
+// access: for a channel page, what the user may do there (see src/channelAccess.js).
+//   The page's scripts then send their API requests for that channel.
+function sendPage(req, res, { title, view, values = {}, scripts = [], status = 200, access = null }) {
   const scriptTags = (scripts.length ? ['common', ...scripts] : [])
     .map((name) => `<script src="/js/${name}.js"></script>`)
     .join('\n    ');
@@ -54,6 +88,8 @@ function sendPage(req, res, { title, view, values = {}, scripts = [], status = 2
     version: settings.version,
     nav: navHtml(req.session && req.session.user, req.path),
     content: renderView(`pages/${view}.html`, values),
+    channel: access ? access.channel.login : '',
+    channelBar: channelBarHtml(access, req.path),
     scripts: scriptTags,
     liveReload: settings.liveReloadScript,
   }));

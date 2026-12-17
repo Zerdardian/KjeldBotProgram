@@ -37,7 +37,8 @@ The dashboard uses "Log in with Twitch". This needs a Twitch app, created once:
    `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 6. Put your own Twitch name in `BOT_ADMINS`. Admins can log in and manage the bot itself.
 7. Put the Twitch names of streamers who may use the bot in `DASHBOARD_ALLOWED_USERS`
-   (separate names with commas). Only admins and these accounts can log in.
+   (separate names with commas). Only admins, these accounts, and the
+   [moderators](#moderators) they pick can log in.
 
 Restart the server after changing `.env`.
 
@@ -49,11 +50,13 @@ Restart the server after changing `.env`.
 | `/<your name>/` | your dashboard: add or remove the bot in your channel |
 | `/<your name>/commands` | your channel's custom commands (read-only for everyone else) |
 | `/<your name>/chat` | recent chat in your channel, and saying something as the bot |
+| `/<your name>/moderators` | who may help manage your channel, and what each of them may do |
 | `/<your name>/profile` | your Twitch profile |
 | `/admin` | bot admins only: bot account, start/stop, all channels |
 
-Pages under `/<your name>/` are only visible to you, except the commands list: viewers
-see that one read-only (the bot links to it with `!commands`).
+Pages under `/<your name>/` are only visible to you and your [moderators](#moderators)
+(as far as you allowed them), except the commands list: viewers see that one read-only
+(the bot links to it with `!commands`).
 
 ## Styling
 
@@ -111,6 +114,32 @@ bot still answers the normal way (in every shared channel) and your dashboard sh
 warning; it tries again after 10 minutes. Messages sent as a chat bot get Twitch's
 "Chat Bot" badge.
 
+## Moderators
+
+A streamer can let other people help manage their channel on the dashboard. On
+**Moderators** (`/<your name>/moderators`), add their Twitch name and tick what they may do:
+
+| Permission | What they can do in your channel |
+| --- | --- |
+| Commands (on by default) | add, change, turn on/off and remove commands, and their settings |
+| Regulars | add and remove regulars |
+| Chat | read your recent chat and send messages as the bot |
+| Bot settings | the Shared Chat setting, and removing the bot from your channel |
+
+Only the streamer can add the bot to their channel and manage the moderator list.
+Changes count right away, also for a moderator who is logged in.
+
+- Moderators can log in even when they are not in `DASHBOARD_ALLOWED_USERS`. Then they
+  have no channel of their own: their dashboard only lists the channels they help manage.
+  Someone in `DASHBOARD_ALLOWED_USERS` sees those channels below their own dashboard.
+- On a channel they help manage, a bar at the top shows whose channel it is, with links
+  to the pages they may open (`/<streamer>/`, `/<streamer>/commands`, `/<streamer>/chat`).
+- Dashboard moderators are separate from Twitch moderators: being a mod in Twitch chat
+  gives no dashboard access (Twitch mods can still use `!command` and `!regular` in chat).
+- A moderator is added by name. The first time they log in, their Twitch account id is
+  saved: from then on they keep access after a rename, and someone who later takes their
+  old name does not get it.
+
 ## Custom commands
 
 Every channel has its own commands. Manage them on the **Commands** page
@@ -152,7 +181,8 @@ online).
 ## Database
 
 Everything is saved in one SQLite database: `data/kjeldbot.db` (ignored by git). Tables:
-`channels` (where the bot is), `commands` (custom commands), `regulars`, `bot_account` (the bot's
+`channels` (where the bot is), `commands` (custom commands), `regulars`, `moderators` (dashboard
+moderators and their permissions), `bot_account` (the bot's
 Twitch tokens) and `sessions` (dashboard logins, so a restart does not log you out).
 
 The bot's tokens are encrypted (AES-256-GCM) with `TOKEN_ENCRYPTION_KEY` from `.env`, so
@@ -193,22 +223,31 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | Endpoint | Login needed | Returns |
 | --- | --- | --- |
 | `GET /api/status` | no | dashboard version, uptime and bot state |
-| `GET /api/me` | yes | the Twitch account you are logged in with |
-| `GET /api/bot` | yes | bot status, and the bot in your own channel (admins: all channels) |
-| `POST /api/bot/channel` | yes | adds the bot to your own channel |
-| `PUT /api/bot/channel` | yes | settings for your channel: `{ "sharedChatOwnOnly": true }` or `false` |
-| `DELETE /api/bot/channel` | yes | removes the bot from your own channel |
-| `POST /api/bot/say` | yes | sends `{"message": "..."}` as the bot in your own channel |
-| `GET /api/commands` | yes | the custom commands of your channel |
-| `POST /api/commands` | yes | adds `{"name": "discord", "response": "..."}` |
-| `GET /api/commands/<name>` | yes | one command, with all its settings |
-| `PUT /api/commands/<name>` | yes | changes any of `response`, `enabled`, `cooldown` (seconds), `allowed` (e.g. `["everyone"]` or `["moderator","vip"]`), `keywords` (list) |
-| `DELETE /api/commands/<name>` | yes | removes a command |
-| `GET /api/regulars` | yes | the regulars of your channel |
-| `POST /api/regulars` | yes | adds `{"login": "someviewer"}` |
-| `DELETE /api/regulars/<name>` | yes | removes a regular |
+| `GET /api/me` | yes | the Twitch account you are logged in with, and the channels you moderate |
+| `GET /api/bot` | yes | bot status, and the bot in the channel (admins: all channels) |
+| `POST /api/bot/channel` | streamer | adds the bot to your own channel |
+| `PUT /api/bot/channel` | Bot settings | settings for the channel: `{ "sharedChatOwnOnly": true }` or `false` |
+| `DELETE /api/bot/channel` | Bot settings | removes the bot from the channel |
+| `POST /api/bot/say` | Chat | sends `{"message": "..."}` as the bot in the channel |
+| `GET /api/commands` | Commands | the custom commands of the channel |
+| `POST /api/commands` | Commands | adds `{"name": "discord", "response": "..."}` |
+| `GET /api/commands/<name>` | Commands | one command, with all its settings |
+| `PUT /api/commands/<name>` | Commands | changes any of `response`, `enabled`, `cooldown` (seconds), `allowed` (e.g. `["everyone"]` or `["moderator","vip"]`), `keywords` (list) |
+| `DELETE /api/commands/<name>` | Commands | removes a command |
+| `GET /api/regulars` | Regulars | the regulars of the channel |
+| `POST /api/regulars` | Regulars | adds `{"login": "someviewer"}` |
+| `DELETE /api/regulars/<name>` | Regulars | removes a regular |
+| `GET /api/moderators` | streamer | your dashboard moderators, and the possible permissions |
+| `POST /api/moderators` | streamer | adds `{"login": "somemod", "permissions": ["commands"]}` |
+| `PUT /api/moderators/<name>` | streamer | changes `{"permissions": [...]}` |
+| `DELETE /api/moderators/<name>` | streamer | removes a moderator |
 | `POST /api/bot/start` | admin | turns the bot on |
 | `POST /api/bot/stop` | admin | turns the bot off in every channel |
+
+**Which channel:** endpoints work on your own channel. Add `?channel=<name>` to use a
+channel you help manage as a moderator (for example `GET /api/commands?channel=kjeld`).
+"Streamer" means your own channel only; Commands, Regulars, Chat and Bot settings are
+the [moderator permissions](#moderators) (the streamer has all of them).
 
 ## License
 

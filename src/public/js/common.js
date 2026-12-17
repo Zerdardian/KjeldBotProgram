@@ -4,6 +4,16 @@
 
 const $ = (id) => document.getElementById(id);
 
+// The channel this page is about (set by the server on channel pages, '' elsewhere).
+// A moderator can open someone else's channel pages: API requests then name that channel.
+const CHANNEL = document.body.dataset.channel || '';
+
+// An API address for this page's channel: api('/api/commands') -> '/api/commands?channel=name'.
+function api(path) {
+  if (!CHANNEL) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}channel=${encodeURIComponent(CHANNEL)}`;
+}
+
 const STATUS_LABELS = {
   stopped: 'Stopped',
   idle: 'On, waiting for a channel',
@@ -52,7 +62,7 @@ function showNotice(message, type = 'success') {
 
 // GET /api/bot: the bot's status as you may see it. null if it failed.
 async function fetchBot() {
-  const response = await fetch('/api/bot');
+  const response = await fetch(api('/api/bot'));
   return response.ok ? response.json() : null;
 }
 

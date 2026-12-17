@@ -30,6 +30,11 @@ input, button, select, textarea {
   display: none !important;
 }
 
+/* Parts of a page a moderator may not use (set by src/public/js/home.js). */
+[data-denied] {
+  display: none !important;
+}
+
 /* ---------- Page ---------- */
 html {
   color-scheme: light dark; /* scrollbars and form fields follow dark mode */

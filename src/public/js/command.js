@@ -2,7 +2,7 @@
 
 const form = $('command-edit');
 const commandName = form.dataset.name;
-const apiUrl = `/api/commands/${encodeURIComponent(commandName)}`;
+const apiUrl = api(`/api/commands/${encodeURIComponent(commandName)}`);
 const listUrl = document.querySelector('a[href$="/commands"]').getAttribute('href');
 
 // The group checkboxes only count when "Only these groups" is picked.

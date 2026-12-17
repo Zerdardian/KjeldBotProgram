@@ -34,7 +34,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Dashboard
 
-- [ ] **Moderator access**: a streamer's mods can manage commands on the dashboard too. (M)
+- [x] **Moderator access**: a streamer's mods can manage commands on the dashboard too. (M)
 - [ ] **Statistics**: most-used commands, chat activity per stream. (M)
 - [ ] **Import and export** a channel's commands as a file. (S)
 

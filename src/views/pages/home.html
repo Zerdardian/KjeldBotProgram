@@ -1,31 +1,33 @@
-<h1>Welcome, {{displayName}}</h1>
+<h1>{{heading}}</h1>
 
 <section class="card">
-  <h2>KjeldBot in your channel</h2>
+  <h2>KjeldBot in {{channelName}}</h2>
   <p>
     Bot: <strong id="bot-account">-</strong>
     <span id="bot-status" class="status">loading...</span>
   </p>
 
   <div id="channel-off" hidden>
-    <p>The bot is not in your channel yet.</p>
-    <button type="button" id="channel-add">Add the bot to my channel</button>
+    <p>The bot is not in {{channelName}} yet.</p>
+    <button type="button" id="channel-add" data-needs="owner">Add the bot to my channel</button>
   </div>
 
   <div id="channel-on" hidden>
-    <p>In your channel: <span id="channel-state" class="status">-</span></p>
-    <p class="muted">Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
-    <button type="button" id="channel-remove" class="button--danger">Remove the bot from my channel</button>
+    <p>In {{channelName}}: <span id="channel-state" class="status">-</span></p>
+    <p class="muted" data-needs="owner">Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
+    <button type="button" id="channel-remove" class="button--danger" data-needs="settings">Remove the bot from this channel</button>
   </div>
 </section>
 
-<section id="shared-chat" class="card" hidden>
+<section id="shared-chat" class="card" data-needs="settings" hidden>
   <h2>Shared Chat</h2>
-  <p>When you share your chat with other streamers, Twitch can show the bot's replies in every channel of the session, or only in yours.</p>
+  <p>When the streamer shares their chat with other streamers, Twitch can show the bot's replies in every channel of the session, or only in {{channelName}}.</p>
   <label class="checkbox">
     <input type="checkbox" id="shared-chat-own-only">
-    Only show the bot's replies in my own chat
+    Only show the bot's replies in the streamer's own chat
   </label>
-  <p class="muted">When this is on, the bot also ignores commands typed in your partners' chats. It needs to be a moderator in your channel for this.</p>
+  <p class="muted">When this is on, the bot also ignores commands typed in the partners' chats. It needs to be a moderator in the channel for this.</p>
   <p id="shared-chat-warning" class="notice notice--error notice--inline" role="status" hidden></p>
 </section>
+
+{{{managedChannels}}}

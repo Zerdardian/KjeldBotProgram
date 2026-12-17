@@ -9,13 +9,17 @@
 //                         because !commands posts this link in chat)
 //   /<username>/commands/<name>  one of your commands: text, cooldown, who, keywords
 //   /<username>/chat      your chat, and saying something as the bot
+//   /<username>/moderators  who may help manage your channel on the dashboard
 //   anything else         404 page; a crash shows the 500 page
 //
-// Pages under /<username>/ are only for that user: logged out you go to the login
-// first, and someone else's name gives the 404 page (not 403: that would tell anyone
-// which accounts use the dashboard).
+// Pages under /<username>/ are for that user, and for the dashboard moderators they
+// picked, as far as their permissions go (see src/channelAccess.js). Logged out you go
+// to the login first; without access you get the 404 page (not 403: that would tell
+// anyone which accounts use the dashboard).
 
-const { isAdmin } = require('./access');
+const { isAdmin, isAllowed } = require('./access');
+const { accessTo, allows } = require('./channelAccess');
+const moderators = require('./moderatorStore');
 const { sendPage, sendError } = require('./layout');
 const { escapeHtml } = require('./renderView');
 const { findChannelByLogin } = require('./bot/channelStore');
@@ -52,6 +56,38 @@ function ownPage(subpath, render) {
   };
 }
 
+// Wraps a channel page: for the streamer, and for their moderators with `need` (see
+// allows() in src/channelAccess.js). render(req, res, user, access).
+function channelPage(subpath, need, render) {
+  return (req, res, next) => {
+    const username = req.params.username.toLowerCase();
+    if (!USERNAME_PATTERN.test(username)) return next(); // Not a possible name: 404.
+    const user = req.session.user;
+    if (!user) return loginFirst(req, res, `/${username}/${subpath}`);
+    const access = accessTo(user, username);
+    if (!allows(access, need)) return next(); // No access: 404.
+    render(req, res, user, access);
+  };
+}
+
+// "your channel" for the streamer, "Kjeld's channel" for a moderator.
+const channelName = (access) => (access.isOwner ? 'your channel' : `${access.channel.displayName}'s channel`);
+
+// The "Channels you help manage" list on your dashboard. '' if there are none.
+function managedChannelsHtml(user) {
+  const channels = moderators.channelsFor(user);
+  if (channels.length === 0) return '';
+  const items = channels.map((channel) => {
+    const what = channel.permissions.map((p) => moderators.PERMISSION_LABELS[p]).join(', ') || 'nothing yet';
+    return `<li><a href="/${escapeHtml(channel.login)}/"><strong>${escapeHtml(channel.displayName)}</strong></a>`
+      + ` <span class="muted">(${escapeHtml(what)})</span></li>`;
+  });
+  return `<section class="card">
+  <h2>Channels you help manage</h2>
+  <ul class="list">${items.join('')}</ul>
+</section>`;
+}
+
 function setupPages(app) {
   // The main page: what KjeldBot can do. The same for everyone, only the button differs.
   app.get('/', (req, res) => {
@@ -70,14 +106,35 @@ function setupPages(app) {
     sendPage(req, res, { title: 'Bot admin', view: 'admin', scripts: ['admin'] });
   });
 
-  app.get('/:username', ownPage('', (req, res, user) => {
-    sendPage(req, res, {
-      title: 'Dashboard',
-      view: 'home',
-      values: { displayName: user.displayName },
-      scripts: ['home'],
-    });
-  }));
+  app.get('/:username', (req, res, next) => {
+    const user = req.session.user;
+    // Your own page when you can only log in as someone's moderator: just the channels
+    // you help manage.
+    if (user && user.login === req.params.username.toLowerCase() && !isAllowed(user.login)) {
+      return sendPage(req, res, {
+        title: 'Dashboard',
+        view: 'home-moderator',
+        values: {
+          displayName: user.displayName,
+          managedChannels: managedChannelsHtml(user)
+            || '<p class="card">You do not help manage any channel (anymore).</p>',
+        },
+      });
+    }
+    channelPage('', 'any', (req2, res2, user2, access) => {
+      sendPage(req2, res2, {
+        title: access.isOwner ? 'Dashboard' : `${access.channel.displayName}'s channel`,
+        view: 'home',
+        values: {
+          heading: access.isOwner ? `Welcome, ${user2.displayName}` : `${access.channel.displayName}'s channel`,
+          channelName: channelName(access),
+          managedChannels: access.isOwner ? managedChannelsHtml(user2) : '',
+        },
+        scripts: ['home'],
+        access,
+      });
+    })(req, res, next);
+  });
 
   app.get('/:username/profile', ownPage('profile', (req, res, user) => {
     sendPage(req, res, {
@@ -103,9 +160,23 @@ function setupPages(app) {
     const username = req.params.username.toLowerCase();
     if (!USERNAME_PATTERN.test(username)) return next();
 
+    // The streamer, or a moderator who may manage commands or regulars: the editor,
+    // with only the parts they may use.
     const user = req.session.user;
-    if (user && user.login === username) {
-      return sendPage(req, res, { title: 'Commands', view: 'commands', scripts: ['commands'] });
+    const access = accessTo(user, username);
+    if (allows(access, ['commands', 'regulars'])) {
+      const hiddenUnless = (permission) => (allows(access, permission) ? '' : 'hidden');
+      return sendPage(req, res, {
+        title: access.isOwner ? 'Commands' : `${access.channel.displayName}'s commands`,
+        view: 'commands',
+        values: {
+          channelName: channelName(access),
+          commandsHidden: hiddenUnless('commands'),
+          regularsHidden: hiddenUnless('regulars'),
+        },
+        scripts: ['commands'],
+        access,
+      });
     }
 
     const channel = findChannelByLogin(username);
@@ -141,19 +212,38 @@ function setupPages(app) {
     } catch {
       return next(); // Not a possible command name: 404.
     }
-    ownPage(`commands/${name}`, (req2, res2, user) => {
-      if (!getCommand(user.id, name)) return sendError(req2, res2, 404, `Command !${name} does not exist.`);
+    channelPage(`commands/${name}`, 'commands', (req2, res2, user, access) => {
+      if (!getCommand(access.channel.id, name)) return sendError(req2, res2, 404, `Command !${name} does not exist.`);
       sendPage(req2, res2, {
         title: `!${name}`,
         view: 'command',
-        values: { name, login: user.login },
+        values: { name, login: access.channel.login },
         scripts: ['command'],
+        access,
       });
     })(req, res, next);
   });
 
-  app.get('/:username/chat', ownPage('chat', (req, res, user) => {
-    sendPage(req, res, { title: 'Chat', view: 'chat', values: { login: user.login }, scripts: ['chat'] });
+  app.get('/:username/chat', channelPage('chat', 'chat', (req, res, user, access) => {
+    sendPage(req, res, {
+      title: access.isOwner ? 'Chat' : `${access.channel.displayName}'s chat`,
+      view: 'chat',
+      values: { login: access.channel.login, channelName: channelName(access) },
+      scripts: ['chat'],
+      access,
+    });
+  }));
+
+  app.get('/:username/moderators', channelPage('moderators', 'owner', (req, res, user, access) => {
+    const boxes = moderators.PERMISSIONS.map((p) => `<label class="checkbox"><input type="checkbox" name="permission" value="${p}"`
+      + `${moderators.DEFAULT_PERMISSIONS.includes(p) ? ' checked' : ''}> ${moderators.PERMISSION_LABELS[p]}</label>`).join('\n        ');
+    sendPage(req, res, {
+      title: 'Moderators',
+      view: 'moderators',
+      values: { permissionBoxes: boxes },
+      scripts: ['moderators'],
+      access,
+    });
   }));
 
   // 404: Express only gets here when no route above matched.

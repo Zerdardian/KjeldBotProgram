@@ -1,4 +1,4 @@
-// /<username>/chat: recent chat in your channel, and saying something as the bot.
+// /<username>/chat: recent chat in a channel, and saying something as the bot.
 
 // One chat line: the time, then "name: message".
 function chatLine(message) {
@@ -39,7 +39,7 @@ async function refresh() {
 $('bot-say').addEventListener('submit', async (event) => {
   event.preventDefault(); // Stay on the page instead of submitting the form normally.
   const input = event.target.elements.message;
-  if (await send('POST', '/api/bot/say', { message: input.value })) input.value = '';
+  if (await send('POST', api('/api/bot/say'), { message: input.value })) input.value = '';
   refresh();
 });
 

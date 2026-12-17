@@ -13,7 +13,9 @@ const crypto = require('crypto');
 const { exchangeCode, getOwnUser, revokeToken } = require('./twitch');
 const { loadToken, saveToken, clearToken } = require('./bot/tokenStore');
 const bot = require('./bot/bot');
-const { isAllowed, isAdmin, warnIfNobodyCanLogIn } = require('./access');
+const { isAdmin, warnIfNobodyCanLogIn } = require('./access');
+const { canLogIn } = require('./channelAccess');
+const { rememberUser } = require('./moderatorStore');
 const { getKey } = require('./secrets');
 
 const TWITCH_AUTHORIZE_URL = 'https://id.twitch.tv/oauth2/authorize';
@@ -43,10 +45,11 @@ function setupAuth(app, port) {
     console.warn(`${err.message} Until then, the bot account cannot be connected.`);
   }
 
-  // On every request: someone who was removed from the lists is logged out right away.
+  // On every request: someone who was removed from the lists (and is no moderator
+  // anywhere either) is logged out right away.
   app.use((req, res, next) => {
-    if (req.session.user && !isAllowed(req.session.user.login)) {
-      console.log(`Logged out ${req.session.user.login}: no longer in DASHBOARD_ALLOWED_USERS or BOT_ADMINS.`);
+    if (req.session.user && !canLogIn(req.session.user)) {
+      console.log(`Logged out ${req.session.user.login}: no longer in DASHBOARD_ALLOWED_USERS or BOT_ADMINS, and no moderator anywhere.`);
       delete req.session.user;
     }
     next();
@@ -125,9 +128,12 @@ function setupAuth(app, port) {
   });
 
   function finishLogin(req, res, user) {
-    // Only accounts on the allowed list get in.
-    if (!isAllowed(user.login)) {
-      console.warn(`Login refused for ${user.login}: not in DASHBOARD_ALLOWED_USERS or BOT_ADMINS.`);
+    // Saves the Twitch id of a moderator who was added by name, and follows renames.
+    rememberUser(user);
+
+    // Only accounts on the allowed list, and moderators of a channel, get in.
+    if (!canLogIn(user)) {
+      console.warn(`Login refused for ${user.login}: not in DASHBOARD_ALLOWED_USERS or BOT_ADMINS, and no moderator anywhere.`);
       return sendError(req, res, 403, `The Twitch account ${user.displayName} does not have access to KjeldBot yet.`);
     }
 
