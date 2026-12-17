@@ -57,6 +57,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Dashboard
 
+- [ ] **Bot moderator button** in the channel settings: shows whether the bot is a moderator in the channel, with one button to make it a moderator, or to remove that if it is one. Uses Twitch's moderators API (`POST` / `DELETE /moderation/moderators`), which needs the streamer's `channel:manage:moderators` permission (an extra one in [bot permissions](README.md#bot-permissions)). Without moderator, the bot cannot delete messages or time out, so the moderation filters could warn when it is missing. (S)
 - [x] **Moderator access**: a streamer's mods can manage commands on the dashboard too. (M)
 - [x] **Account in the header and footer** with profile pictures, and a hamburger menu. (M)
 - [x] **Admins allow accounts on /admin**, instead of only in `.env`. (S)
