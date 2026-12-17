@@ -55,7 +55,7 @@ Restart the server after changing `.env`.
 | `/<your name>/counters` | your counters, like `!deaths` |
 | `/<your name>/quotes` | your quotes (read-only for everyone else) |
 | `/<your name>/moderation` | the moderation filters at a glance (on/off, main settings), and what the bot did |
-| `/<your name>/moderation/<filter>` | one filter's settings (`links`, `caps`, `words`, `emotes`), and what it did |
+| `/<your name>/moderation/<filter>` | one filter's settings, punishments and lists (`links`, `caps`, `words`, `emotes`), and what it did |
 | `/<your name>/chat` | recent chat in your channel, and saying something as the bot |
 | `/<your name>/events` | what the bot says on follows, subs, raids and bits, and the Discord post when you go live |
 | `/<your name>/moderators` | who may help manage your channel, and what each of them may do |
@@ -152,7 +152,7 @@ their own account:
 | Hype train | `channel:read:hype_train` | `{hypetrain}` |
 | Bits leaderboard | `bits:read` | `{topbits}` |
 | Delete messages | `moderator:manage:chat_messages` | [moderation filters](#moderation-filters), when the bot is no moderator |
-| Timeouts | `moderator:manage:banned_users` | [moderation filters](#moderation-filters), when the bot is no moderator |
+| Timeouts | `moderator:manage:banned_users` | timeouts and bans of the [moderation filters](#moderation-filters), when the bot is no moderator |
 
 - Asked again at login only when some are missing. Saying no keeps you logged in; the
   variables that need them then say `unknown`.
@@ -367,40 +367,60 @@ Moderators who already had the Commands permission got both.
 ## Moderation filters
 
 On **Moderation** (`/<your name>/moderation`) you see every filter at a glance: on or
-off, its main settings, and a **Settings** button to its own page
+off, its main settings and punishments, and a **Settings** button to its own page
 (`/<your name>/moderation/links`, `.../caps`, `.../words`, `.../emotes`). All filters are
-off until you turn them on. Each filter having its own page leaves room for extras that
-only fit one filter, like the blocked sites of the Links filter.
+off until you turn them on.
 
 | Filter | Catches | Own settings |
 | --- | --- | --- |
-| Links | links to websites (`youtube.com/...`, `https://...`, `www....`) | allowed sites (with their subdomains; default `clips.twitch.tv`). `!permit <name>` lets one viewer post links for 60 seconds |
-| Capital letters | messages that are mostly capitals (emotes do not count) | from how many letters (default 15), from what percentage (default 70) |
-| Banned words | words or phrases, as whole words, any case | the list (at most 200) |
-| Emote spam | too many emotes in one message | the maximum (default 15) |
+| Links | links to websites (`youtube.com/...`, `https://...`, `www....`) | allowed sites (with their subdomains; default `clips.twitch.tv`), punishments for **other links**, and **link lists**. `!permit <name>` lets one viewer post links for 60 seconds |
+| Capital letters | messages that are mostly capitals (emotes do not count) | from how many letters (default 15), from what percentage (default 70), punishments |
+| Banned words | words or phrases, as whole words, any case | **word lists** (at most 200 words each) |
+| Emote spam | too many emotes in one message | the maximum (default 15), punishments |
 
-What the bot does:
+### Punishments
 
-- **The first time**, it deletes the message and says the filter's message ("{user},
-  please ask a moderator before posting links.").
-- **Again within 10 minutes** (any filter), it also gives a timeout of the filter's
-  **timeout** (default 60 seconds; 0 = only delete, never a timeout).
+Every rule has a **punishment ladder**: what someone gets the 1st time, the 2nd time, and
+so on (up to 10 steps). After the last step, the last one repeats. A step is one of:
+
+- **Warning**: the message is deleted and the bot says the rule's message.
+- **Timeout** for a number of seconds (up to 14 days), and the message is deleted.
+- **Ban** (permanent, until someone unbans them), and the message is deleted.
+
+The default is a warning, then a 1 minute timeout. Each rule also has its own message:
+`{user}` is the chatter, `{punishment}` what they get ("a warning", "a 10 minute
+timeout", "a ban"); empty = the bot says nothing.
+
+**Repeat offenders:** offences are counted per chatter per rule (so per list), and saved
+in the database: a restart of the bot does not forget them. **Forget offences after**
+(per filter, default 10 minutes, at most 30 days) is how long someone must stay out of
+trouble to start at the first punishment again.
+
+### Lists
+
+Links and banned words have **lists**, each with its own name, sites or words, message
+and punishments. For example:
+
+- Banned words "Mild" (warning, 1 minute, 10 minutes) and "Severe" (a day, then a ban).
+- Link list "Blocked sites" (scams, IP grabbers, shock sites) with a ban right away.
+
+The first list with a match counts; a site on a link list is caught even if it is also
+allowed, and link lists come before "other links". A list can be **strict**: it then
+also catches VIPs, subscribers, regulars and viewers with `!permit`, and it works while
+the filter itself is off. You and your moderators are never checked, not even by strict
+lists.
+
+Settings saved before v0.8.0 are moved over by themselves: the old timeout becomes
+"warning, then that timeout", the banned words become one list, and the blocked sites a
+strict link list.
+
+### More
+
 - A caught message is not answered as a command.
-- You and your moderators are never checked. Per filter you can also skip VIPs,
-  subscribers or regulars.
+- Per filter you can skip VIPs, subscribers or regulars.
 - Messages typed in a Shared Chat partner's channel are not checked.
-- **What the bot did** on the page lists the last 50 actions since the bot started (on a
-  filter's page: only that filter's).
-
-**Blocked sites** (on the Links page): very bad links, like scams, IP grabbers or shock
-sites. They work differently from the rest:
-
-- Caught for everyone except you and your moderators: also VIPs, subscribers, regulars
-  and viewers with `!permit`, and also while the Links filter itself is off.
-- No warning first: the bot deletes the message and right away gives a **timeout**
-  (default 10 minutes), a **ban**, or nothing more (**only delete**), as you choose.
-- Their subdomains count too, and a site on both lists is blocked.
-- Its own message (default "{user}, that site is not allowed here."); empty = say nothing.
+- **What the bot did** lists the last 50 actions since the bot started, with which time
+  it was ("2nd time: 10 minute timeout"); on a filter's page only that filter's.
 
 **Permission:** Twitch only lets a moderator delete messages and give timeouts. The bot
 does it itself when it is a moderator in your channel (`/mod <botname>`) and the bot
@@ -519,7 +539,7 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | `PUT /api/quotes/<number>` | Quotes | changes any of `text`, `game` |
 | `DELETE /api/quotes/<number>` | Quotes | removes a quote |
 | `GET /api/moderation` | Moderation | the filters, what the bot did (`recent`), a `problem` if deleting failed, and `streamerAllowed` |
-| `PUT /api/moderation/<filter>` | Moderation | changes a filter (`links`, `caps`, `words`, `emotes`): any of `enabled`, `exempt` (`["vip","subscriber","regular"]`), `timeout` (seconds), `message`, and `allowedDomains`, `blockedDomains`, `blockedAction` (`delete`, `timeout`, `ban`), `blockedTimeout`, `blockedMessage` / `minLength`, `percent` / `words` / `max` |
+| `PUT /api/moderation/<filter>` | Moderation | changes a filter (`links`, `caps`, `words`, `emotes`): any of `enabled`, `exempt` (`["vip","subscriber","regular"]`), `forgetAfter` (minutes); `caps`/`emotes`: `punishments`, `message`, `minLength`, `percent` / `max`; `links`: `allowedDomains`, `other` (`{punishments, message}`), `lists`; `words`: `lists`. A list: `{id?, name, domains or words, strict, punishments, message}`; punishments: `[{"action":"warn"}, {"action":"timeout","seconds":600}, {"action":"ban"}]` |
 | `GET /api/events` | Bot settings | the event settings of the channel, and its recent events |
 | `PUT /api/events/<type>` | Bot settings | changes any of `enabled`, `message`, `minAmount`, `discordWebhook` (`online` only; `""` removes it) |
 | `POST /api/events/<type>/test` | Bot settings | answers a made-up event: `{"said": ...}`, `{"posted": ...}` or `{"skipped": reason}` |

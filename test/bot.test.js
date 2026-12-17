@@ -262,8 +262,8 @@ test('the bot joins channels, reads chat, answers and leaves', async (t) => {
     await tick();
     const ban = modCalls().at(-1);
     assert.equal(ban.method, 'POST');
-    assert.deepEqual(ban.body, { data: { user_id: '66', duration: 60, reason: 'Links filter (KjeldBot)' } });
-    assert.deepEqual(bot.moderationStatus(A.id).recent.map((r) => r.action), ['timeout of 60 s', 'deleted, warned']);
+    assert.deepEqual(ban.body, { data: { user_id: '66', duration: 60, reason: 'Links: other links (KjeldBot)' } });
+    assert.deepEqual(bot.moderationStatus(A.id).recent.map((r) => r.action), ['2nd time: 1 minute timeout', '1st time: warning']);
 
     // Channel B: the bot is no moderator: refused, then the streamer's login works.
     lastSocket().receive('notification', chatEvent('200', 'Spammer', '66', 'cheap-followers.com'), 'channel.chat.message');
@@ -272,7 +272,7 @@ test('the bot joins channels, reads chat, answers and leaves', async (t) => {
     assert.equal(asStreamer.length, 1);
     assert.match(asStreamer[0].url, /broadcaster_id=200&moderator_id=200&/);
     assert.equal(bot.moderationStatus(B.id).problem, null);
-    assert.equal(bot.moderationStatus(B.id).recent[0].action, 'deleted, warned');
+    assert.equal(bot.moderationStatus(B.id).recent[0].action, '1st time: warning');
 
     // Moderators are never checked.
     const modEvent = chatEvent('100', 'Mod', '55', 'look at cheap-followers.com');

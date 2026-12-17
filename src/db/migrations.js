@@ -334,4 +334,21 @@ module.exports = [
       `);
     },
   },
+  {
+    name: 'moderation offences',
+    up(db) {
+      db.exec(`
+        -- How often someone broke a moderation rule (see addStrike() in
+        -- src/bot/moderationStore.js), for the punishment ladder: first time, second time...
+        CREATE TABLE moderation_strikes (
+          channel_id TEXT    NOT NULL,
+          user_id    TEXT    NOT NULL,
+          rule       TEXT    NOT NULL,              -- e.g. "caps", "links:other", "words:<list id>"
+          count      INTEGER NOT NULL,
+          last_at    INTEGER NOT NULL,              -- milliseconds since 1970
+          PRIMARY KEY (channel_id, user_id, rule)
+        );
+      `);
+    },
+  },
 ];

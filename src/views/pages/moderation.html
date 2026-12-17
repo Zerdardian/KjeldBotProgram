@@ -5,12 +5,14 @@
 
 <section class="card">
   <p>
-    The bot checks every chat message against the filters you turn on. The first time someone
-    breaks a rule, the bot deletes the message and says the filter's message. If they do it again
-    within 10 minutes, they also get a timeout. You and your moderators are never checked.
+    The bot checks every chat message against the filters you turn on. When someone breaks a
+    rule, the bot deletes the message and gives the punishment for that time: you choose per
+    rule what the 1st time gets, the 2nd time, and so on (a warning, a timeout or a ban). Banned
+    words and links can have several lists, each with its own punishments. You and your
+    moderators are never checked.
   </p>
   <p>
-    To delete messages and give timeouts the bot needs permission: make it a moderator in your
+    To delete messages and give timeouts or bans the bot needs permission: make it a moderator in your
     channel (type <code>/mod {{botName}}</code> in your chat), or allow "Delete messages" and
     "Timeouts" with your own login (<a href="/{{login}}/settings">Settings</a>, Bot permissions).
     <span id="moderation-allowed" class="muted"></span>

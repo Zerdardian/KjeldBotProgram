@@ -539,6 +539,7 @@ input[type="text"],
 input[type="number"],
 input[type="url"],
 input:not([type]),
+select,
 textarea {
   min-width: 0;
   padding: var(--space-2) var(--space-3);
@@ -885,4 +886,51 @@ input[type="radio"] {
 .filter-card > .button {
   align-self: flex-start;
   margin-top: auto;
+}
+
+/* ---------- Punishment ladder (moderation filter pages) ---------- */
+/* Buttons in these blocks keep their own width. */
+.ladder > button,
+.list-card > button,
+.add-list {
+  justify-self: start;
+  align-self: flex-start;
+  width: auto;
+}
+
+.ladder__steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.ladder__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ladder__label {
+  min-width: 9.5rem;
+  font-weight: 600;
+}
+
+.ladder__step input[type="number"] {
+  width: 7rem;
+}
+
+/* A list of words or sites on a filter page: a little inset from the page's cards. */
+.list-card {
+  border-left: 4px solid var(--color-primary);
+}
+
+/* The Save button of a long filter page stays in view at the bottom of the screen. */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  padding-block: var(--space-3);
+  background: var(--color-background);
 }
