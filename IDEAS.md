@@ -10,14 +10,14 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 - [ ] **Update the README intro**: it still says "Early stage" and lists features as planned that are already built. (S)
 - [x] **More variables in command text**: `{touser}` (the name after the command), `{random:1-100}`, `{uptime}`, `{game}`, `{title}`. (S–M)
 - [x] **Built-in commands**: `!uptime`, `!game`, `!title`, `!followage`. (M)
-- [ ] **Command aliases**: `!dc` does the same as `!discord`. (S)
+- [x] **Command aliases**: `!dc` does the same as `!discord`. (S)
 
 ## Chat features
 
 - [x] **Timers**: post a message every X minutes, but only when chat is active (socials, Discord link). (M)
 - [x] **Counters**: `!deaths+` adds one, `!deaths` shows the count. (S–M)
 - [x] **Quotes**: `!quote add …`, `!quote 12`, `!quote` for a random one. (M)
-- [ ] **Shoutout**: `!so <name>` says "Check out X, last seen playing Y". (M)
+- [x] **Shoutout**: `!so <name>` says "Check out X, last seen playing Y". (M)
 - [ ] **Giveaways**: viewers type `!join`, the dashboard picks a winner. (M)
 - [ ] **Points system**: viewers earn points by watching. (L)
 

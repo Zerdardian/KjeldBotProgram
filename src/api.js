@@ -15,12 +15,13 @@
 //   POST   /api/commands          commands: add { "name": "discord", "response": "..." }
 //   GET    /api/commands/:name    commands: one command, with all its settings
 //   PUT    /api/commands/:name    commands: change any of { "response", "enabled", "cooldown",
-//                                 "allowed", "keywords", "timer" } (see src/bot/commandStore.js)
+//                                 "allowed", "keywords", "timer", "aliases" } (see
+//                                 src/bot/commandStore.js and src/bot/aliasStore.js)
 //   DELETE /api/commands/:name    commands: remove a command
 //   GET    /api/builtins          commands: the built-in commands, with the channel's settings
 //   GET    /api/builtins/:name    commands: one built-in, with the channel's settings
 //   PUT    /api/builtins/:name    commands: change any of { "enabled", "cooldown", "allowed",
-//                                 "keywords" } it has (the text is fixed)
+//                                 "keywords" } it has (the text is fixed), and "aliases"
 //   GET    /api/regulars          regulars: the regulars of the channel
 //   POST   /api/regulars          regulars: add { "login": "someviewer" }
 //   DELETE /api/regulars/:login   regulars: remove a regular
@@ -74,6 +75,8 @@ const { isTimeZone, serverTimeZone } = require('./bot/timeText');
 const streamerTokens = require('./streamerTokens');
 const regulars = require('./bot/regularStore');
 const builtins = require('./bot/builtinCommands');
+const aliasStore = require('./bot/aliasStore');
+const { db } = require('./db');
 const eventStore = require('./bot/eventStore');
 const { recentEvents } = require('./bot/channelEvents');
 
@@ -260,13 +263,30 @@ router.get('/commands/:name', forChannel('commands'), (req, res) => {
   res.json({ command });
 });
 
-// Changes any of { response, enabled, cooldown, allowed, keywords, timer }: see commandStore.js.
+// Runs update(changes) and, if given, sets the command's aliases, all in one database
+// transaction: when one part is refused, nothing changes. With only aliases, update is
+// skipped (it would answer "nothing to change").
+function updateWithAliases(channelId, name, changes, aliasList, update) {
+  const defined = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+  return db.transaction(() => {
+    if (aliasList === undefined || Object.keys(defined).length > 0) update(defined);
+    if (aliasList !== undefined) aliasStore.setAliases(channelId, name, aliasList);
+  })();
+}
+
+// Changes any of { response, enabled, cooldown, allowed, keywords, timer, aliases }: see
+// commandStore.js and aliasStore.js.
 router.put('/commands/:name', forChannel('commands'), (req, res) => {
-  const { response, enabled, cooldown, allowed, keywords, timer } = req.body || {};
-  const command = commands.updateCommand(req.access.channel.id, req.params.name, {
+  const channelId = req.access.channel.id;
+  const { response, enabled, cooldown, allowed, keywords, timer, aliases } = req.body || {};
+  const name = commands.normalizeName(req.params.name);
+  if (aliases !== undefined && !commands.getCommand(channelId, name)) {
+    return res.status(404).json({ error: `Command !${name} does not exist.` });
+  }
+  updateWithAliases(channelId, name, {
     response, enabled: enabled === undefined ? undefined : Boolean(enabled), cooldown, allowed, keywords, timer,
-  });
-  res.json({ command });
+  }, aliases, (changes) => commands.updateCommand(channelId, name, changes));
+  res.json({ command: commands.getCommand(channelId, name) });
 });
 
 router.delete('/commands/:name', forChannel('commands'), (req, res) => {
@@ -287,14 +307,15 @@ router.get('/builtins/:name', forChannel('commands'), (req, res) => {
 });
 
 router.put('/builtins/:name', forChannel('commands'), (req, res) => {
-  const { enabled, response, cooldown, allowed, keywords } = req.body || {};
+  const channelId = req.access.channel.id;
+  const { enabled, response, cooldown, allowed, keywords, aliases } = req.body || {};
   if (enabled !== undefined && typeof enabled !== 'boolean') {
     return res.status(400).json({ error: '"enabled" must be true or false.' });
   }
-  const builtin = builtins.updateBuiltin(req.access.channel.id, req.params.name, {
-    enabled, response, cooldown, allowed, keywords,
-  });
-  res.json({ builtin });
+  const { name } = builtins.getBuiltinSettings(channelId, req.params.name); // 404 for an unknown name.
+  updateWithAliases(channelId, name, { enabled, response, cooldown, allowed, keywords }, aliases,
+    (changes) => builtins.updateBuiltin(channelId, name, changes));
+  res.json({ builtin: builtins.getBuiltinSettings(channelId, name) });
 });
 
 // ---------- Regulars ----------

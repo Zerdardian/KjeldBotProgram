@@ -204,11 +204,23 @@ Every channel has its own commands. Manage them on the **Commands** page
 | `!command add <name> <text>` | adds `!name` |
 | `!command edit <name> <text>` | changes the text |
 | `!command disable <name>` / `enable <name>` | turns it off / on |
-| `!command remove <name>` | deletes it |
+| `!command remove <name>` | deletes it (and its aliases) |
+| `!command alias <alias> <name>` | makes `!alias` do the same as `!name` (also for built-ins) |
+| `!command unalias <alias>` | removes an alias |
 | `!regular add <name>` / `remove <name>` | adds or removes a regular (see below) |
 
 Names are letters, numbers and `_`; the `!` is not part of the name, and the names of
 built-in commands (below) cannot be used.
+
+### Aliases
+
+An alias is another name for a command: with alias `dc` for `!discord`, typing `!dc` does
+exactly what `!discord` does, with the same text, cooldown, who can use it and use count.
+Built-in commands can have aliases too (`!up` for `!uptime`). Set them on a command's page
+(**Aliases**, at most 10 per command) or in chat with `!command alias dc discord` and
+`!command unalias dc`. An alias cannot have the name of a command, a built-in, a counter or
+another alias. The commands lists show them under the name ("also !dc"). Removing a
+command removes its aliases.
 
 ### Built-in commands
 

@@ -88,6 +88,16 @@
     </p>
   </fieldset>
 
+  <div id="setting-aliases" class="field">
+    <label for="command-aliases">Aliases (other names, without !)</label>
+    <textarea id="command-aliases" name="aliases" rows="2" placeholder="dc"></textarea>
+    <p class="muted">
+      One per line, at most 10. <code>dc</code> makes <code>!dc</code> do exactly what
+      <code>!{{name}}</code> does: same text, cooldown and who can use it. In chat:
+      <code>!command alias dc {{name}}</code> and <code>!command unalias dc</code>.
+    </p>
+  </div>
+
   <div id="setting-keywords" class="field">
     <label for="command-keywords">Keywords (without !)</label>
     <textarea id="command-keywords" name="keywords" rows="3" placeholder="discord"></textarea>

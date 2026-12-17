@@ -2,8 +2,9 @@
 // Both the dashboard (src/api.js) and chat (!command, see ./chatCommands.js) use these
 // functions, so the rules are the same everywhere.
 //
-// A command: { name, response, enabled, cooldown, allowed, keywords, useCount, createdBy,
-//              createdAt, updatedAt }
+// A command: { name, response, enabled, cooldown, allowed, keywords, aliases, timer, useCount,
+//              createdBy, createdAt, updatedAt }
+//   aliases   other names for it, e.g. ['dc'] for !discord (see ./aliasStore.js)
 //   cooldown  seconds before it answers again in the same channel (0 = no cooldown)
 //   allowed   who may use it: ['everyone'], or groups from GROUPS, e.g. ['moderator', 'vip'].
 //             [] = only the streamer. The streamer can always use their own commands.
@@ -15,6 +16,7 @@
 
 const { db } = require('../db');
 const { BUILT_IN_NAMES } = require('./builtinCommands');
+const aliases = require('./aliasStore');
 const {
   CommandError, GROUPS, checkCooldown, checkAllowed, checkKeywords,
 } = require('./commandRules');
@@ -69,6 +71,7 @@ const toCommand = (row) => row && {
   cooldown: row.cooldown_seconds,
   allowed: JSON.parse(row.allowed),
   keywords: JSON.parse(row.keywords),
+  aliases: aliases.aliasesOf(row.channel_id, row.name),
   timer: { minutes: row.timer_minutes, messages: row.timer_messages, liveOnly: row.timer_live_only === 1 },
   useCount: row.use_count,
   createdBy: row.created_by,
@@ -96,6 +99,8 @@ function addCommand(channelId, name, response, createdBy) {
   if (db.prepare('SELECT 1 FROM counters WHERE channel_id = ? AND name = ?').get(channelId, name)) {
     throw new CommandError(`!${name} is already a counter: pick another name.`);
   }
+  const aliasOf = aliases.resolveAlias(channelId, name);
+  if (aliasOf) throw new CommandError(`!${name} is already an alias of !${aliasOf}: pick another name.`);
   response = checkResponse(response);
   try {
     db.prepare('INSERT INTO commands (channel_id, name, response, created_by) VALUES (?, ?, ?, ?)')
@@ -147,6 +152,7 @@ const setEnabled = (channelId, name, enabled) => updateCommand(channelId, name, 
 function removeCommand(channelId, name) {
   name = normalizeName(name);
   mustExist(db.prepare('DELETE FROM commands WHERE channel_id = ? AND name = ?').run(channelId, name), name);
+  aliases.removeAliasesOf(channelId, name);
 }
 
 // The commands of a channel with a timer that is on (see ./timers.js).

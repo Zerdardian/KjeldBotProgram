@@ -17,6 +17,7 @@ const { db } = require('../db');
 const { CommandError, checkAllowed } = require('./commandRules');
 const { normalizeName, getCommand } = require('./commandStore');
 const { BUILT_IN_NAMES } = require('./builtinCommands');
+const { resolveAlias } = require('./aliasStore');
 
 const MAX_VALUE = 1_000_000_000;
 const MAX_RESPONSE_LENGTH = 400;
@@ -67,6 +68,8 @@ function addCounter(channelId, name, createdBy, settings = {}) {
   name = normalizeName(name);
   if (BUILT_IN_NAMES.includes(name)) throw new CommandError(`!${name} is a built-in command: pick another name.`);
   if (getCommand(channelId, name)) throw new CommandError(`!${name} is already a command: pick another name.`);
+  const aliasOf = resolveAlias(channelId, name);
+  if (aliasOf) throw new CommandError(`!${name} is already an alias of !${aliasOf}: pick another name.`);
   const count = db.prepare('SELECT COUNT(*) AS n FROM counters WHERE channel_id = ?').get(channelId).n;
   if (count >= MAX_COUNTERS) throw new CommandError(`A channel can have at most ${MAX_COUNTERS} counters.`);
   const value = settings.value === undefined ? 0 : checkValue(settings.value);

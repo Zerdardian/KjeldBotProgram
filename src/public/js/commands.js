@@ -34,9 +34,16 @@ const editPage = (name) => `${window.location.pathname.replace(/\/+$/, '')}/${en
 // The command's name, linking to its own page, with "off" behind it when it is off.
 // (On/off, who can use it and how often it was used: on that page.)
 // timer: a custom command's timer, to show "every 15 min" next to its name.
-function nameCell(name, enabled, timer) {
+// aliases: its other names, shown under it ("also !dc").
+function nameCell(name, enabled, timer, aliases = []) {
   const td = cell(undefined, 'command-name');
   td.append(link(`!${name}`, editPage(name)));
+  if (aliases.length) {
+    const also = document.createElement('span');
+    also.className = 'command-aliases';
+    also.textContent = `also ${aliases.map((a) => `!${a}`).join(', ')}`;
+    td.append(also);
+  }
   if (enabled && timer?.minutes > 0) {
     const every = document.createElement('span');
     every.className = 'badge badge--timer';
@@ -70,7 +77,7 @@ function renderCommands(commands) {
     actionsCell.append(actions);
 
     const tr = document.createElement('tr');
-    tr.append(nameCell(command.name, command.enabled, command.timer), cell(command.response), actionsCell);
+    tr.append(nameCell(command.name, command.enabled, command.timer, command.aliases), cell(command.response), actionsCell);
     return tr;
   });
 
@@ -122,7 +129,7 @@ async function loadBuiltins() {
     const editCell = cell();
     editCell.append(link('Edit', editPage(builtin.name), 'button button--secondary button--small'));
     const tr = document.createElement('tr');
-    tr.append(nameCell(builtin.name, builtin.enabled), cell(builtin.does), editCell);
+    tr.append(nameCell(builtin.name, builtin.enabled, null, builtin.aliases), cell(builtin.does), editCell);
     return tr;
   });
   $('builtin-list').replaceChildren(...rows);

@@ -351,4 +351,21 @@ module.exports = [
       `);
     },
   },
+  {
+    name: 'command aliases',
+    up(db) {
+      db.exec(`
+        -- Other names for a command (see src/bot/aliasStore.js): !dc does what !discord does.
+        -- target: a custom command or a built-in.
+        CREATE TABLE command_aliases (
+          channel_id TEXT NOT NULL,
+          alias      TEXT NOT NULL,
+          target     TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, alias)
+        );
+        CREATE INDEX command_aliases_target ON command_aliases (channel_id, target);
+      `);
+    },
+  },
 ];

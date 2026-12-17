@@ -945,3 +945,11 @@ input[type="radio"] {
 .inline-inputs input[type="number"] {
   width: 7rem;
 }
+
+/* "also !dc" under a command's name in the commands lists. */
+.command-aliases {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}

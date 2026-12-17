@@ -66,6 +66,7 @@ function fill(command) {
   form.elements.who.value = command.allowed.includes('everyone') ? 'everyone' : 'groups';
   for (const box of form.elements.group) box.checked = command.allowed.includes(box.value);
   form.elements.keywords.value = command.keywords.join('\n');
+  form.elements.aliases.value = command.aliases.join('\n');
   updateGroups();
 
   const made = command.createdBy ? ` Made by ${command.createdBy}.` : '';
@@ -106,6 +107,7 @@ form.addEventListener('submit', async (event) => {
       : [...form.elements.group].filter((box) => box.checked).map((box) => box.value);
   }
   if (editable.includes('keywords')) body.keywords = form.elements.keywords.value.split('\n');
+  body.aliases = form.elements.aliases.value.split('\n'); // Every command can have aliases.
 
   if (await send('PUT', apiUrl, body, `!${commandName} saved.`)) load(); // Show what was saved.
 });

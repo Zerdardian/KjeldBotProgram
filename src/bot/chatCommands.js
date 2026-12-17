@@ -33,6 +33,7 @@ const regulars = require('./regularStore');
 const builtins = require('./builtinCommands');
 const channelStore = require('./channelStore');
 const counters = require('./counterStore');
+const aliases = require('./aliasStore');
 const quotes = require('./quoteStore');
 const moderation = require('./moderation');
 const { StreamInfoError, formatUptime, formatAge, formatDate } = require('./streamInfo');
@@ -42,7 +43,8 @@ const {
 
 const lastUsed = new Map(); // "channelId:name" -> time it was last used
 
-const USAGE = 'Usage: !command add|edit <name> <text>, or !command enable|disable|remove <name>';
+const USAGE = 'Usage: !command add|edit <name> <text>, !command enable|disable|remove <name>, '
+  + 'or !command alias <alias> <name> / !command unalias <alias>';
 const REGULAR_USAGE = 'Usage: !regular add|remove <name>';
 
 // The website's address, for links in chat. PUBLIC_URL in .env once the site is online.
@@ -296,7 +298,8 @@ async function handleChatMessage(event, say, info = null) {
   if (!text.startsWith('!')) return handleKeywords(event, text, say, info);
 
   const [first, ...args] = text.slice(1).split(/\s+/);
-  const trigger = first.toLowerCase();
+  // An alias (!dc) does what its command (!discord) does: see ./aliasStore.js.
+  const trigger = aliases.resolveAlias(channelId, first.toLowerCase()) || first.toLowerCase();
 
   // A built-in command that is on in this channel?
   if (builtins.getBuiltin(trigger)) {
@@ -561,6 +564,17 @@ function manageCommand(event, text) {
 
   try {
     const name = store.normalizeName(rawName);
+    // Aliases: !command alias dc discord, !command unalias dc.
+    if (action.toLowerCase() === 'alias') {
+      const targetName = response.trim().split(/\s+/)[0];
+      if (!targetName) return USAGE;
+      const { alias, target } = aliases.addAlias(channelId, name, targetName);
+      return `!${alias} now does the same as !${target}.`;
+    }
+    if (action.toLowerCase() === 'unalias') {
+      const { alias, target } = aliases.removeAlias(channelId, name);
+      return `!${alias} is no longer an alias of !${target}.`;
+    }
     // Built-ins come with the bot: they cannot be added, edited or removed here.
     if (builtins.getBuiltin(name)) {
       return `!${name} is a built-in command: change its settings on the commands page.`;

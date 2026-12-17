@@ -87,7 +87,7 @@ const BUILT_IN_COMMANDS = [
   {
     // Always moderators only (and only on/off): otherwise viewers could change commands.
     name: 'command', usage: '!command add|edit|enable|disable|remove <name> [text]',
-    does: 'Manage your custom commands from chat.',
+    does: 'Manage your custom commands from chat. Aliases: !command alias <alias> <name>, !command unalias <alias>.',
     says: '@mod Command !discord added.',
     defaults: { cooldown: 0, allowed: ['moderator'], keywords: [] },
     editable: [],
@@ -105,9 +105,9 @@ const BUILT_IN_NAMES = BUILT_IN_COMMANDS.map((command) => command.name);
 const getBuiltin = (name) => BUILT_IN_COMMANDS.find((command) => command.name === name) || null;
 
 // One built-in with this channel's settings:
-// { name, usage, does, says, editable, enabled, cooldown, allowed, keywords, useCount }.
+// { name, usage, does, says, editable, enabled, cooldown, allowed, keywords, aliases, useCount }.
 // A setting that cannot be edited always has its default.
-function withSettings(command, row) {
+function withSettings(command, row, channelId) {
   const { defaults, editable } = command;
   const pick = (setting, value) => (editable.includes(setting) && value !== null && value !== undefined ? value : defaults[setting]);
   return {
@@ -121,6 +121,9 @@ function withSettings(command, row) {
     cooldown: pick('cooldown', row?.cooldown_seconds),
     allowed: pick('allowed', row?.allowed && JSON.parse(row.allowed)),
     keywords: pick('keywords', row?.keywords && JSON.parse(row.keywords)),
+    // Other names (see ./aliasStore.js), asked directly: that file needs this one.
+    aliases: db.prepare('SELECT alias FROM command_aliases WHERE channel_id = ? AND target = ? ORDER BY alias')
+      .all(channelId, command.name).map((r) => r.alias),
     useCount: row?.use_count || 0,
   };
 }
@@ -140,13 +143,13 @@ const selectRow = (channelId, name) => db.prepare('SELECT * FROM builtin_command
 function listBuiltins(channelId) {
   const rows = new Map(db.prepare('SELECT * FROM builtin_commands WHERE channel_id = ?')
     .all(channelId).map((row) => [row.name, row]));
-  return BUILT_IN_COMMANDS.map((command) => withSettings(command, rows.get(command.name)));
+  return BUILT_IN_COMMANDS.map((command) => withSettings(command, rows.get(command.name), channelId));
 }
 
 // One built-in with this channel's settings. Throws (404) for an unknown name.
 function getBuiltinSettings(channelId, name) {
   const command = findBuiltin(name);
-  return withSettings(command, selectRow(channelId, command.name));
+  return withSettings(command, selectRow(channelId, command.name), channelId);
 }
 
 // Changes any of { enabled, cooldown, allowed, keywords }. The text cannot change, and

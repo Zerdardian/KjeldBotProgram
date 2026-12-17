@@ -81,6 +81,10 @@ function channelPage(subpath, need, render) {
   };
 }
 
+// "also !dc, !disc" under a command's name on the public list ('' without aliases).
+const aliasesHtml = (aliases) => (aliases.length
+  ? `<span class="command-aliases">also ${aliases.map((a) => `!${escapeHtml(a)}`).join(', ')}</span>` : '');
+
 // "your channel" for the streamer, "Kjeld's channel" for a moderator.
 const channelName = (access) => (access.isOwner ? 'your channel' : `${access.channel.displayName}'s channel`);
 
@@ -196,12 +200,12 @@ function setupPages(app) {
 
     const commands = listCommands(channel.id).filter((command) => command.enabled);
     const rows = commands.length
-      ? commands.map((c) => `<tr><td class="command-name">!${escapeHtml(c.name)}</td><td>${escapeHtml(c.response)}</td>`
+      ? commands.map((c) => `<tr><td class="command-name">!${escapeHtml(c.name)}${aliasesHtml(c.aliases)}</td><td>${escapeHtml(c.response)}</td>`
         + `<td>${escapeHtml(whoCanUse(c.allowed))}</td></tr>`).join('\n        ')
       : '<tr><td colspan="3" class="muted">This channel has no commands yet.</td></tr>';
     const enabledBuiltins = listBuiltins(channel.id).filter((builtin) => builtin.enabled);
     const builtinRows = enabledBuiltins.length
-      ? enabledBuiltins.map((b) => `<tr><td class="command-name">${escapeHtml(b.usage)}</td><td>${escapeHtml(b.does)}</td>`
+      ? enabledBuiltins.map((b) => `<tr><td class="command-name">${escapeHtml(b.usage)}${aliasesHtml(b.aliases)}</td><td>${escapeHtml(b.does)}</td>`
         + `<td>${escapeHtml(whoCanUse(b.allowed))}</td></tr>`).join('\n        ')
       : '<tr><td colspan="3" class="muted">All built-in commands are off in this channel.</td></tr>';
     // Not logged in: maybe it is the owner. Logged in as someone else: no edit link.
