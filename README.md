@@ -2,13 +2,20 @@
 
 A Twitch chat bot built with Node.js, controlled through a web dashboard powered by Express.js.
 
-> 🚧 Early stage: the project is being set up step by step.
+![Tests](https://github.com/Zerdardian/KjeldBotProgram/actions/workflows/test.yml/badge.svg)
 
-## Planned features
+## Features
 
-- Connect to Twitch chat and respond to commands
-- Web dashboard (Express.js) to control the bot: start/stop, send messages, manage commands
-- Configuration through environment variables (`.env`)
+- **Twitch chat bot** for one or more channels, with a web dashboard to control it
+- **Custom commands** with variables, cooldowns, permissions, timers and aliases (`!dc` for `!discord`)
+- **Built-in commands** such as `!so`, `!uptime`, `!title` and `!game`, each one on/off per channel
+- **Counters and quotes**
+- **Moderation filters** for links, words, caps and emotes, with punishment ladders for repeat offenders
+- **Twitch events**: chat messages on follows, subs, raids and bits; a Discord post when the stream starts
+- **Moderators**: the streamer chooses who may edit what on the dashboard
+- **Admin page**: allowed accounts and automatic database backups
+
+See [IDEAS.md](IDEAS.md) for what is planned next.
 
 ## Requirements
 

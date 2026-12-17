@@ -7,7 +7,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Quick wins
 
-- [ ] **Update the README intro**: it still says "Early stage" and lists features as planned that are already built. (S)
+- [x] **Update the README intro**: it still says "Early stage" and lists features as planned that are already built. (S)
 - [x] **More variables in command text**: `{touser}` (the name after the command), `{random:1-100}`, `{uptime}`, `{game}`, `{title}`. (S–M)
 - [x] **Built-in commands**: `!uptime`, `!game`, `!title`, `!followage`. (M)
 - [x] **Command aliases**: `!dc` does the same as `!discord`. (S)
@@ -50,7 +50,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Technical
 
-- [ ] **GitHub Actions**: run `npm test` automatically on every push. (S)
+- [x] **GitHub Actions**: run `npm test` automatically on every push. (S)
 - [ ] **Put it online** (a VPS or hosting service), so the bot also runs when your PC is off. (M–L)
 - [x] **Automatic database backups**. (S)
 
