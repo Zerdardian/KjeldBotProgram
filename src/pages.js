@@ -20,7 +20,7 @@
 const { isAdmin, isAllowed } = require('./access');
 const { accessTo, allows } = require('./channelAccess');
 const moderators = require('./moderatorStore');
-const { sendPage, sendError } = require('./layout');
+const { sendPage, sendError, twitchLoginButton } = require('./layout');
 const { escapeHtml } = require('./renderView');
 const { findChannelByLogin } = require('./bot/channelStore');
 const { listCommands, getCommand, normalizeName } = require('./bot/commandStore');
@@ -94,7 +94,7 @@ function setupPages(app) {
     const user = req.session.user;
     const action = user
       ? `<a class="button" href="/${escapeHtml(user.login)}/">Go to your dashboard</a>`
-      : '<a class="button" href="/auth/twitch">Log in with Twitch</a>';
+      : twitchLoginButton();
     sendPage(req, res, { title: 'KjeldBot', view: 'welcome', values: { action } });
   });
 

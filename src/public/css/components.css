@@ -71,6 +71,132 @@
   font-size: 0.9rem;
 }
 
+/* ---------- Profile pictures and the logged-in account ---------- */
+.avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--color-surface-alt);
+}
+
+.avatar--small {
+  width: 36px;
+  height: 36px;
+  font-size: 0.9rem;
+}
+
+.avatar--large {
+  width: 48px;
+  height: 48px;
+  font-size: 1.1rem;
+}
+
+/* No picture (sessions from before v0.6.0): the initials on the primary color. */
+.avatar--initials {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 700;
+}
+
+/* Logged out: an outline of a person. */
+.avatar--empty {
+  box-sizing: border-box;
+  border: var(--border-width) dashed var(--color-border);
+  color: var(--color-text-muted);
+}
+
+/* Picture and "Logged in as <name>" in the menu: a link to your profile. */
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-radius: 999px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.account:hover {
+  background: var(--color-surface-alt);
+}
+
+.account__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.account__label,
+.footer-account__label {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.logout-form {
+  margin: 0;
+}
+
+/* Logged out: the login button on the right of the menu bar. */
+.nav-account--logged-out {
+  margin-left: auto;
+}
+
+/* "Log in with Twitch": Twitch's purple and logo, so it looks like on other sites.
+   Two classes, so this wins over .button further down. */
+.button.button--twitch {
+  background: var(--color-twitch);
+  color: #ffffff;
+}
+
+.button.button--twitch:hover {
+  background: var(--color-twitch-hover);
+  color: #ffffff;
+}
+
+.twitch-logo {
+  flex: none;
+}
+
+/* The footer's account block. */
+.footer-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.footer-account__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  color: var(--color-text);
+}
+
+.footer-account__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.footer-account__access {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  padding-left: var(--space-4);
+  border-left: var(--border-width) solid var(--color-border);
+  color: var(--color-text);
+}
+
+.site-footer__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
 /* ---------- Channel bar: a moderator on someone else's channel pages ---------- */
 .channel-bar {
   display: flex;
@@ -87,6 +213,12 @@
 
 .channel-bar p {
   margin: 0;
+}
+
+.channel-bar__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .channel-bar__links {

@@ -6,7 +6,7 @@
 // - Someone else's channel: only what that streamer allowed you as a dashboard
 //   moderator (see ./moderatorStore.js).
 //
-// An access: { channel: { id, login, displayName }, isOwner, permissions }.
+// An access: { channel: { id, login, displayName, profileImageUrl }, isOwner, permissions }.
 // permissions is a list from moderatorStore.PERMISSIONS (all of them for the owner).
 
 const { isAllowed } = require('./access');
@@ -19,7 +19,7 @@ function accessTo(user, channelLogin) {
   if (login === user.login) {
     if (!isAllowed(user.login)) return null;
     return {
-      channel: { id: user.id, login: user.login, displayName: user.displayName },
+      channel: { id: user.id, login: user.login, displayName: user.displayName, profileImageUrl: user.profileImageUrl || '' },
       isOwner: true,
       permissions: [...moderators.PERMISSIONS],
     };
@@ -27,7 +27,7 @@ function accessTo(user, channelLogin) {
   const managed = moderators.channelsFor(user).find((channel) => channel.login === login);
   if (!managed) return null;
   return {
-    channel: { id: managed.id, login: managed.login, displayName: managed.displayName },
+    channel: { id: managed.id, login: managed.login, displayName: managed.displayName, profileImageUrl: managed.profileImageUrl },
     isOwner: false,
     permissions: managed.permissions,
   };

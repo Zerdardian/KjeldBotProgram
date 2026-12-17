@@ -165,4 +165,12 @@ module.exports = [
       `);
     },
   },
+  {
+    name: 'streamer profile picture for moderators',
+    up(db) {
+      // The streamer's Twitch profile picture, shown to their moderators in the footer and
+      // the channel bar. Saved when the streamer adds a moderator or logs in. '' = none yet.
+      db.exec("ALTER TABLE moderators ADD COLUMN channel_profile_image_url TEXT NOT NULL DEFAULT ''");
+    },
+  },
 ];

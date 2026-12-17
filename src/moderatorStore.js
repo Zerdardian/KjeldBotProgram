@@ -58,7 +58,7 @@ function getModerator(channelId, login) {
   `).get(channelId, login)) || null;
 }
 
-// channel: the streamer, { id, login, displayName }. Returns the new moderator.
+// channel: the streamer, { id, login, displayName, profileImageUrl }. Returns the new moderator.
 function addModerator(channel, login, permissions = DEFAULT_PERMISSIONS, addedBy = channel.login) {
   login = normalizeLogin(login);
   permissions = normalizePermissions(permissions);
@@ -67,9 +67,14 @@ function addModerator(channel, login, permissions = DEFAULT_PERMISSIONS, addedBy
   if (count >= MAX_MODERATORS) throw new CommandError(`A channel can have at most ${MAX_MODERATORS} moderators.`);
 
   const result = db.prepare(`
-    INSERT OR IGNORE INTO moderators (channel_id, channel_login, channel_display_name, moderator_login, permissions, added_by)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(channel.id, channel.login, channel.displayName, login, JSON.stringify(permissions), addedBy);
+    INSERT OR IGNORE INTO moderators
+      (channel_id, channel_login, channel_display_name, channel_profile_image_url, moderator_login, permissions, added_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(channel.id, channel.login, channel.displayName, channel.profileImageUrl || '', login, JSON.stringify(permissions), addedBy);
+  // The streamer's name and picture on their other rows too.
+  db.prepare(`
+    UPDATE moderators SET channel_login = ?, channel_display_name = ?, channel_profile_image_url = ? WHERE channel_id = ?
+  `).run(channel.login, channel.displayName, channel.profileImageUrl || '', channel.id);
   if (result.changes === 0) throw new CommandError(`${login} is already a moderator.`);
   return getModerator(channel.id, login);
 }
@@ -90,12 +95,13 @@ function removeModerator(channelId, login) {
   return login;
 }
 
-// The channels a user helps manage: [{ id, login, displayName, permissions }].
+// The channels a user helps manage: [{ id, login, displayName, profileImageUrl, permissions }].
 // A row counts when it has the user's Twitch id, or (not logged in since being added)
 // the user's name and no id yet.
 function channelsFor(user) {
   return db.prepare(`
-    SELECT channel_id AS id, channel_login AS login, channel_display_name AS displayName, permissions
+    SELECT channel_id AS id, channel_login AS login, channel_display_name AS displayName,
+           channel_profile_image_url AS profileImageUrl, permissions
     FROM moderators
     WHERE moderator_id = @id OR (moderator_id IS NULL AND moderator_login = @login)
     ORDER BY channel_login
@@ -104,7 +110,7 @@ function channelsFor(user) {
 }
 
 // Called when someone logs in. Saves their Twitch id where they were added by name,
-// follows a rename (their own, as a moderator or as a streamer).
+// follows a rename (their own, as a moderator or as a streamer) and a new profile picture.
 function rememberUser(user) {
   db.transaction(() => {
     db.prepare('UPDATE moderators SET moderator_id = @id WHERE moderator_id IS NULL AND moderator_login = @login')
@@ -112,8 +118,11 @@ function rememberUser(user) {
     // OR IGNORE: if the streamer also added the new name separately, keep both rows as they are.
     db.prepare('UPDATE OR IGNORE moderators SET moderator_login = @login WHERE moderator_id = @id AND moderator_login != @login')
       .run({ id: user.id, login: user.login });
-    db.prepare('UPDATE moderators SET channel_login = @login, channel_display_name = @displayName WHERE channel_id = @id')
-      .run({ id: user.id, login: user.login, displayName: user.displayName });
+    db.prepare(`
+      UPDATE moderators SET channel_login = @login, channel_display_name = @displayName,
+                            channel_profile_image_url = @profileImageUrl
+      WHERE channel_id = @id
+    `).run({ id: user.id, login: user.login, displayName: user.displayName, profileImageUrl: user.profileImageUrl || '' });
   })();
 }
 

@@ -129,7 +129,7 @@ test('API: chat and settings permissions', async () => {
   assert.equal(bot.status, 200);
   assert.deepEqual(bot.body.myChannel.messages, []);
   assert.deepEqual(bot.body.access, {
-    channel: { id: normal.id, login: 'normal_user', displayName: 'Normal_User' },
+    channel: { id: normal.id, login: 'normal_user', displayName: 'Normal_User', profileImageUrl: '' },
     isOwner: false,
     permissions: ['chat', 'settings'],
   });
@@ -249,4 +249,29 @@ test('pages: a moderator-only user gets a dashboard with just their channels', a
   assert.doesNotMatch(html, /href="\/mod_only\/commands"/, 'no own commands in the menu');
   assert.doesNotMatch(html, /\/js\/home\.js/);
   assert.equal((await app.request('/mod_only/commands', { as: 'modOnly' })).status, 404);
+});
+
+test('pages: on someone else\'s channel, Exit in the header and the streamer in the footer', async () => {
+  moderators.addModerator({ ...normal, profileImageUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/n.png' },
+    'other_user', ['commands', 'chat']);
+  const html = await (await app.request('/normal_user/', { as: 'other' })).text();
+  const header = html.split('<main')[0];
+  const footer = html.split('<footer')[1];
+
+  assert.match(header, /<strong>Other_User<\/strong>/, 'your own account stays in the header');
+  assert.match(header, /<a class="button button--small exit-button" href="\/other_user\/"[^>]*>[^]*Exit<\/a>/);
+  assert.doesNotMatch(header, /\/auth\/logout/, 'no Log out in the header');
+
+  assert.match(footer, /src="https:\/\/static-cdn\.jtvnw\.net\/jtv_user_pictures\/n\.png"/, 'the streamer\'s picture');
+  assert.match(footer, /<strong>Normal_User<\/strong><a href="https:\/\/www\.twitch\.tv\/normal_user"/);
+  assert.match(footer, /Your access<\/span><span>Commands, Chat<\/span>/);
+  assert.match(footer, /Logged in as <strong>Other_User<\/strong>/);
+  assert.match(footer, /action="\/auth\/logout"/, 'Log out is in the footer');
+  assert.match(html.split('<main')[1], /channel-bar__who"><img class="avatar avatar--small" src="https:\/\/static-cdn/);
+});
+
+test('store: the streamer\'s picture follows their login', () => {
+  moderators.addModerator(normal, 'other_user');
+  moderators.rememberUser({ ...normal, profileImageUrl: 'https://static-cdn.jtvnw.net/new.png' });
+  assert.equal(moderators.channelsFor(users.other)[0].profileImageUrl, 'https://static-cdn.jtvnw.net/new.png');
 });

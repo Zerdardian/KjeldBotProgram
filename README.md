@@ -54,6 +54,14 @@ Restart the server after changing `.env`.
 | `/<your name>/profile` | your Twitch profile |
 | `/admin` | bot admins only: bot account, start/stop, all channels |
 
+**Header and footer:** logged in, the top right shows your Twitch profile picture and name
+(a link to your profile) with **Log out**; the footer shows your account again, with Profile
+and Log out. On a channel you help manage, the top right has **Exit** (back to your own
+dashboard) instead, and the footer shows that streamer's picture and name, what you may do
+there, and Log out. Logged out, both have a **Log in with Twitch** button. Profile pictures
+are saved at login: someone who logged in before v0.6.0 shows their initials until they
+log in again.
+
 Pages under `/<your name>/` are only visible to you and your [moderators](#moderators)
 (as far as you allowed them), except the commands list: viewers see that one read-only
 (the bot links to it with `!commands`).

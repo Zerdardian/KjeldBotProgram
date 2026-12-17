@@ -54,7 +54,7 @@ body {
 /* Header, content and footer share the same maximum width. */
 .site-header__inner,
 .site-main,
-.site-footer {
+.site-footer__inner {
   width: 100%;
   max-width: var(--page-width);
   margin-inline: auto;
@@ -72,9 +72,20 @@ body {
 }
 
 .site-footer {
-  padding-block: var(--space-5);
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 0.875rem;
+}
+
+/* The footer: an account on the left, the version (and Log out) on the right. */
+.site-footer__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  padding-block: var(--space-5);
 }
 
 /* ---------- Text ---------- */

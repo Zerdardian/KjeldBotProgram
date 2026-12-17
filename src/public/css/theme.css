@@ -21,6 +21,8 @@
 
   --color-primary: #6b47dc;      /* buttons, links, active menu item */
   --color-primary-hover: #5835c4;
+  --color-twitch: #9146ff;       /* "Log in with Twitch" buttons: Twitch's own purple */
+  --color-twitch-hover: #772ce8;
   --color-on-primary: #ffffff;   /* text on top of the primary color */
 
   --color-success: #1f8a4c;      /* "Online", "reading chat" */
