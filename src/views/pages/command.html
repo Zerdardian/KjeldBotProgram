@@ -6,10 +6,21 @@
   <div class="field">
     <label for="command-response">What the bot says</label>
     <textarea id="command-response" name="response" rows="3" maxlength="500" required></textarea>
-    <p class="muted">
-      <code>{user}</code> is whoever used it, <code>{channel}</code> your channel,
-      <code>{count}</code> how often it was used. <span id="response-length">0</span>/500 characters.
-    </p>
+    <p class="muted"><span id="response-length">0</span>/500 characters.</p>
+    <details class="variables">
+      <summary>Variables you can use in the text</summary>
+      <dl class="details">
+        <dt><code>{user}</code></dt><dd>whoever used the command</dd>
+        <dt><code>{touser}</code></dt><dd>the name after the command (<code>!hug @Kjeld</code> gives Kjeld), or else whoever used it</dd>
+        <dt><code>{channel}</code></dt><dd>the streamer's name</dd>
+        <dt><code>{count}</code></dt><dd>how often the command was used</dd>
+        <dt><code>{random}</code></dt><dd>a number from 1 to 100. <code>{random:1-6}</code>: from 1 to 6. <code>{random:heads|tails}</code>: one of the choices</dd>
+        <dt><code>{uptime}</code></dt><dd>how long the stream has been live, or "offline"</dd>
+        <dt><code>{game}</code></dt><dd>the game (category) set on Twitch</dd>
+        <dt><code>{title}</code></dt><dd>the stream title</dd>
+        <dt><code>{followage}</code></dt><dd>how long whoever used it follows the channel (the bot must be a moderator)</dd>
+      </dl>
+    </details>
   </div>
 
   <label class="checkbox">

@@ -153,9 +153,49 @@ Every channel has its own commands. Manage them on the **Commands** page
 | `!command remove <name>` | deletes it |
 | `!regular add <name>` / `remove <name>` | adds or removes a regular (see below) |
 
-In the text, `{user}` (who used it), `{channel}` and `{count}` (how often it was used)
-are filled in. Names are letters, numbers and `_`; the `!` is not part of the name.
+Names are letters, numbers and `_`; the `!` is not part of the name.
 Built-in, and not available as names: `!ping`, `!command`, `!commands`, `!regular`.
+
+**Variables** in the text are filled in when the command is used:
+
+| Variable | Becomes |
+| --- | --- |
+| `{user}` | whoever used the command |
+| `{touser}` | the name after the command (`!hug @Kjeld` gives `Kjeld`), or else whoever used it |
+| `{channel}` | the streamer's name |
+| `{count}` | how often the command was used |
+| `{random}` | a number from 1 to 100; `{random:1-6}` from 1 to 6; `{random:heads\|tails}` one of the choices |
+| `{uptime}` | how long the stream has been live (`2 hours 5 minutes`), or `offline` |
+| `{game}` | the game (category) set on Twitch |
+| `{title}` | the stream title |
+| `{followage}` | how long whoever used it follows the channel (`1 year 2 months`), or `not following` |
+
+`{uptime}`, `{game}`, `{title}` and `{followage}` ask Twitch (answers are kept for 30
+seconds). If Twitch does not answer, they become `unknown`. Unknown `{words}` stay as
+they are.
+
+### Built-in commands
+
+| In chat | Answers |
+| --- | --- |
+| `!ping` | `Pong!` |
+| `!commands` | a link to the channel's commands page |
+| `!uptime` | how long the stream has been live, or that it is offline |
+| `!game` | the game (category) |
+| `!title` | the stream title |
+| `!followage` | how long you follow the channel; `!followage <name>` for someone else |
+
+Each answers at most once per 5 seconds per channel. `!uptime`, `!game`, `!title` and
+`!followage` can be replaced: make a custom command with the same name and the bot uses
+yours (turned off, it stays quiet).
+
+`!followage` and `{followage}` need the bot to be a **moderator** in the channel (Twitch
+only shows followers to moderators), and the bot account must have been connected with
+v0.6.0 or later.
+
+> Connected the bot account before v0.6.0? Click **Connect bot account** on `/admin`
+> once more: `!followage` needs the new "read followers" permission
+> (`moderator:read:followers`).
 
 **More settings per command:** click **Edit** on the Commands page, or go to
 `/<your name>/commands/<name>` (without `!`, e.g. `/yourname/commands/discord`):

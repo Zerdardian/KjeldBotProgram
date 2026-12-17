@@ -20,9 +20,10 @@ const { getKey } = require('./secrets');
 
 const TWITCH_AUTHORIZE_URL = 'https://id.twitch.tv/oauth2/authorize';
 
-// Permissions the bot account needs: read chat, send chat messages, and user:bot: chat
-// as a "chat bot", which keeps replies in the streamer's own chat during Shared Chat.
-const BOT_SCOPES = ['user:read:chat', 'user:write:chat', 'user:bot'];
+// Permissions the bot account needs: read chat, send chat messages, user:bot: chat
+// as a "chat bot", which keeps replies in the streamer's own chat during Shared Chat,
+// and moderator:read:followers: see who follows a channel it moderates (!followage).
+const BOT_SCOPES = ['user:read:chat', 'user:write:chat', 'user:bot', 'moderator:read:followers'];
 
 const { sendError } = require('./layout');
 

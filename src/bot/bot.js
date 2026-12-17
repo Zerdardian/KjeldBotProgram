@@ -14,6 +14,7 @@ const { helix, refreshToken, validateToken, getAppToken, forgetAppToken } = requ
 const { loadToken, saveToken } = require('./tokenStore');
 const channelStore = require('./channelStore');
 const { handleChatMessage } = require('./chatCommands');
+const { createStreamInfo } = require('./streamInfo');
 
 const EVENTSUB_URL = 'wss://eventsub.wss.twitch.tv/ws';
 const MAX_MESSAGES = 50; // Recent chat messages kept per channel, for the dashboard.
@@ -107,6 +108,10 @@ async function api(method, path, body) {
   }
   return response;
 }
+
+// Channel information (live since, game, title, followers) for !uptime and the like,
+// asked with the bot account's token.
+const streamInfo = createStreamInfo((method, path) => api(method, path));
 
 // ---------- Starting and stopping the bot (admin) ----------
 
@@ -294,7 +299,7 @@ async function onChatMessage(event) {
 
   // Commands (!ping, !command, custom commands): see ./chatCommands.js.
   // A failed reply is only logged: it should not stop the bot.
-  await handleChatMessage(event, (text) => say(event.broadcaster_user_id, text))
+  await handleChatMessage(event, (text) => say(event.broadcaster_user_id, text), streamInfo)
     .catch((err) => console.error(`Bot: reply in #${event.broadcaster_user_login} failed:`, err.message));
 }
 

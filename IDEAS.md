@@ -8,8 +8,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 ## Quick wins
 
 - [ ] **Update the README intro**: it still says "Early stage" and lists features as planned that are already built. (S)
-- [ ] **More variables in command text**: `{touser}` (the name after the command), `{random:1-100}`, `{uptime}`, `{game}`, `{title}`. (S–M)
-- [ ] **Built-in commands**: `!uptime`, `!game`, `!title`, `!followage`. (M)
+- [x] **More variables in command text**: `{touser}` (the name after the command), `{random:1-100}`, `{uptime}`, `{game}`, `{title}`. (S–M)
+- [x] **Built-in commands**: `!uptime`, `!game`, `!title`, `!followage`. (M)
 - [ ] **Command aliases**: `!dc` does the same as `!discord`. (S)
 
 ## Chat features
