@@ -79,6 +79,7 @@ function navHtml(user, currentPath, access) {
     ...(ownChannel ? [
       [`${me}/commands`, 'Commands'],
       [`${me}/chat`, 'Chat'],
+      [`${me}/events`, 'Events'],
       [`${me}/moderators`, 'Moderators'],
     ] : []),
     [`${me}/profile`, 'Profile'],
@@ -150,6 +151,7 @@ const PAGE_PERMISSIONS = [
   ['', 'Dashboard', null],
   ['commands', 'Commands', ['commands', 'regulars']],
   ['chat', 'Chat', ['chat']],
+  ['events', 'Events', ['settings']],
 ];
 
 // For a moderator on someone else's channel page: a bar saying whose channel this is,

@@ -15,6 +15,8 @@
   <div id="channel-on" hidden>
     <p>In {{channelName}}: <span id="channel-state" class="status">-</span></p>
     <p class="muted" data-needs="owner">Tip: make the bot a moderator, so it can always chat: type <code>/mod <span class="bot-name">botname</span></code> in your chat.</p>
+    <p data-needs="settings">Thank viewers for follows, subs, raids and bits, or post to Discord when the stream starts: <a href="/{{login}}/events">Events</a>.</p>
+    <p id="event-warning" class="notice notice--error notice--inline" role="status" data-needs="settings" hidden></p>
     <button type="button" id="channel-remove" class="button--danger" data-needs="settings">Remove the bot from this channel</button>
   </div>
 </section>

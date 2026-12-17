@@ -29,8 +29,15 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Twitch events
 
-- [ ] **Messages on follow, sub, raid or bits** ("Thanks for the raid, X!"). (M–L)
-- [ ] **"Stream started" notification** to Discord through a webhook. (M)
+- [x] **Messages on follow, sub, raid or bits** ("Thanks for the raid, X!"). (M–L)
+- [x] **"Stream started" notification** to Discord through a webhook. (M)
+- [ ] **Alerts on stream**: a browser source page for OBS (`/<name>/alerts`) that shows a
+  follow, sub, gift, raid or bits as it happens: picture or animation, sound, text with the
+  same variables, how long it stays, a queue so alerts never overlap, and a test button on the
+  dashboard. Builds on the Twitch events: every event already goes through one place
+  (`src/bot/channelEvents.js`), so the page only has to listen. Needs a secret link per
+  channel (the page is opened by OBS, not logged in), uploads for pictures and sounds, and
+  live updates to the page (server-sent events). (L)
 
 ## Dashboard
 

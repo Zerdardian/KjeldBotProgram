@@ -9,6 +9,8 @@
 //                         because !commands posts this link in chat)
 //   /<username>/commands/<name>  one of your commands: text, cooldown, who, keywords
 //   /<username>/chat      your chat, and saying something as the bot
+//   /<username>/events    what the bot says on follows, subs, raids and bits; Discord
+//                         post when the stream starts
 //   /<username>/moderators  who may help manage your channel on the dashboard
 //   anything else         404 page; a crash shows the 500 page
 //
@@ -23,6 +25,7 @@ const moderators = require('./moderatorStore');
 const { sendPage, sendError, twitchLoginButton } = require('./layout');
 const { escapeHtml } = require('./renderView');
 const { findChannelByLogin } = require('./bot/channelStore');
+const { loadToken } = require('./bot/tokenStore');
 const { listCommands, getCommand, normalizeName } = require('./bot/commandStore');
 
 // Twitch usernames: 4 to 25 letters, digits or underscores.
@@ -128,6 +131,7 @@ function setupPages(app) {
         values: {
           heading: access.isOwner ? `Welcome, ${user2.displayName}` : `${access.channel.displayName}'s channel`,
           channelName: channelName(access),
+          login: access.channel.login,
           managedChannels: access.isOwner ? managedChannelsHtml(user2) : '',
         },
         scripts: ['home'],
@@ -230,6 +234,16 @@ function setupPages(app) {
       view: 'chat',
       values: { login: access.channel.login, channelName: channelName(access) },
       scripts: ['chat'],
+      access,
+    });
+  }));
+
+  app.get('/:username/events', channelPage('events', 'settings', (req, res, user, access) => {
+    sendPage(req, res, {
+      title: access.isOwner ? 'Events' : `${access.channel.displayName}'s events`,
+      view: 'events',
+      values: { channelName: channelName(access), botName: loadToken()?.botLogin || 'yourbot' },
+      scripts: ['events'],
       access,
     });
   }));

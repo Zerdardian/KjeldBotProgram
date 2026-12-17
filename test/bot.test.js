@@ -6,10 +6,16 @@ const { saveToken } = require('../src/bot/tokenStore');
 
 // ---------- Fake Twitch ----------
 // Channel 200 (StreamerB) did not make the bot a moderator: chatting there with the
-// app token ("as chat bot") is refused, the bot's own token works.
+// app token ("as chat bot") is refused, the bot's own token works, and follows are
+// refused (they need the bot to be a moderator).
 const apiCalls = [];
+const discordPosts = [];
 global.fetch = async (url, options = {}) => {
   url = String(url);
+  if (url.startsWith('https://discord.com/api/webhooks/')) {
+    discordPosts.push(JSON.parse(options.body));
+    return new Response(null, { status: 204 });
+  }
   if (url.startsWith('https://id.twitch.tv/oauth2/token')) {
     return Response.json({ access_token: 'app-token', expires_in: 3600 });
   }
@@ -20,9 +26,13 @@ global.fetch = async (url, options = {}) => {
   if (url.includes('/eventsub/subscriptions') && options.method === 'POST') {
     const channel = body.condition.broadcaster_user_id;
     if (channel === '300') return new Response('{"message":"banned"}', { status: 403 });
-    return Response.json({ data: [{ id: `sub-${channel}` }] }, { status: 202 });
+    if (channel === '200' && body.type === 'channel.follow') return new Response('{"message":"not a moderator"}', { status: 403 });
+    return Response.json({ data: [{ id: `sub-${channel}-${body.type}` }] }, { status: 202 });
   }
   if (url.includes('/eventsub/subscriptions')) return new Response(null, { status: 204 });
+  if (url.includes('/channels?broadcaster_id=')) {
+    return Response.json({ data: [{ game_name: 'Chess', title: 'Big tournament' }] });
+  }
   if (url.includes('/chat/messages')) {
     if (token === 'app' && body.broadcaster_id === '200') {
       call.refused = true;
@@ -160,6 +170,68 @@ test('the bot joins channels, reads chat, answers and leaves', async (t) => {
     assert.equal(apiCalls.length - before, 2); // Refused as chat bot, then the normal way.
   });
 
+  await t.test('every channel also gets its events; a refused one is only a warning', () => {
+    const subscribed = (channelId) => apiCalls
+      .filter((c) => c.method === 'POST' && c.url.includes('/eventsub/subscriptions') && c.body.condition.broadcaster_user_id === channelId)
+      .map((c) => c.body.type);
+    assert.deepEqual(subscribed(A.id), ['channel.chat.message', 'channel.chat.notification', 'channel.follow', 'stream.online']);
+    const follow = apiCalls.find((c) => c.body?.type === 'channel.follow');
+    assert.deepEqual(follow.body.condition, { broadcaster_user_id: A.id, moderator_user_id: '7' });
+    assert.equal(follow.body.version, '2');
+    assert.equal(status(A.id).myChannel.eventWarning, null);
+    assert.equal(status(B.id).myChannel.joined, true);
+    assert.match(status(B.id).myChannel.eventWarning, /follows.*moderator/);
+  });
+
+  await t.test('subs, raids, follows and bits get a thank-you in chat', async () => {
+    const eventStore = require('../src/bot/eventStore');
+    eventStore.updateSetting(A.id, 'follow', { enabled: true });
+    const base = { broadcaster_user_id: A.id, broadcaster_user_login: A.login, broadcaster_user_name: A.displayName };
+    const notice = (fields) => ({ event: {
+      ...base, chatter_user_id: '9', chatter_user_login: 'viewer', chatter_user_name: 'Viewer',
+      chatter_is_anonymous: false, message: { text: '' }, source_broadcaster_user_id: null, ...fields,
+    } });
+    const socket = lastSocket();
+    socket.receive('notification', notice({ notice_type: 'sub', sub: { sub_tier: '1000', is_prime: false } }), 'channel.chat.notification');
+    socket.receive('notification', notice({ notice_type: 'raid', raid: { user_name: 'Raider', user_login: 'raider', viewer_count: 12 } }), 'channel.chat.notification');
+    socket.receive('notification', { event: { ...base, user_name: 'Follower', user_login: 'follower' } }, 'channel.follow');
+    socket.receive('notification', { event: { ...chatEvent('100', 'Cheerer', '9', 'Cheer100 gg').event, cheer: { bits: 100 } } }, 'channel.chat.message');
+    // In Shared Chat, a partner's sub comes as shared_chat_sub: not ours.
+    socket.receive('notification', notice({ notice_type: 'shared_chat_sub', source_broadcaster_user_id: '555' }), 'channel.chat.notification');
+    await tick();
+    assert.deepEqual(sentMessages().slice(-4), [
+      '100: Thank you for subscribing, Viewer! (Tier 1)',
+      '100: Raider is raiding with 12 viewers! Welcome, raiders!',
+      '100: Thanks for the follow, Follower!',
+      '100: Cheerer cheered 100 bits! Thank you!',
+    ]);
+    const { recentEvents } = require('../src/bot/channelEvents');
+    assert.deepEqual(recentEvents(A.id).map((e) => e.type), ['cheer', 'follow', 'raid', 'sub']);
+  });
+
+  await t.test('going live posts to Discord once, with the title', async () => {
+    const eventStore = require('../src/bot/eventStore');
+    eventStore.updateSetting(A.id, 'online', {
+      enabled: true, discordWebhook: 'https://discord.com/api/webhooks/123/abc-DEF', message: '@everyone {channel} is live: {title} ({game}) {link}',
+    });
+    const online = { event: { broadcaster_user_id: A.id, broadcaster_user_login: A.login, broadcaster_user_name: A.displayName, type: 'live' } };
+    lastSocket().receive('notification', online, 'stream.online');
+    lastSocket().receive('notification', online, 'stream.online'); // Twitch sent it twice.
+    await tick();
+    assert.equal(discordPosts.length, 1);
+    assert.equal(discordPosts[0].content, '@everyone StreamerA is live: Big tournament (Chess) https://twitch.tv/streamer_a');
+    assert.deepEqual(discordPosts[0].allowed_mentions, { parse: ['everyone', 'roles'] });
+  });
+
+  await t.test('a test event from the dashboard goes through the same way', async () => {
+    const result = await bot.testEvent(A, 'resub', 'Normal_User');
+    assert.equal(result.said, 'Normal_User resubscribed for 12 months! (Tier 1)');
+    assert.equal(sentMessages().at(-1), '100: Normal_User resubscribed for 12 months! (Tier 1)');
+    const { recentEvents } = require('../src/bot/channelEvents');
+    assert.equal(recentEvents(A.id)[0].test, true);
+    assert.match((await bot.testEvent(B, 'follow', 'X')).skipped, /off/);
+  });
+
   await t.test('users only see their own channel; admins see all', () => {
     const normal = bot.getStatus({ channelId: A.id, isAdmin: false });
     assert.equal('channels' in normal, false);
@@ -168,7 +240,10 @@ test('the bot joins channels, reads chat, answers and leaves', async (t) => {
   });
 
   await t.test('when everyone removes the bot, it goes back to idle', async () => {
+    const before = apiCalls.length;
     await bot.leaveChannel(A.id);
+    const deleted = apiCalls.slice(before).filter((c) => c.method === 'DELETE').map((c) => c.url.split('id=')[1]);
+    assert.equal(deleted.length, 4); // Chat and the three event subscriptions.
     await bot.leaveChannel(B.id);
     await bot.leaveChannel(C.id);
     await tick();

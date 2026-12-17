@@ -173,4 +173,24 @@ module.exports = [
       db.exec("ALTER TABLE moderators ADD COLUMN channel_profile_image_url TEXT NOT NULL DEFAULT ''");
     },
   },
+  {
+    name: 'event messages table',
+    up(db) {
+      db.exec(`
+        -- What the bot does on a Twitch event (follow, sub, raid, ...), per channel. A row
+        -- only exists once the streamer changed something: until then the defaults in
+        -- src/bot/eventStore.js count. No link to channels, like commands.
+        CREATE TABLE event_messages (
+          channel_id      TEXT    NOT NULL,
+          type            TEXT    NOT NULL,            -- see EVENT_TYPES in eventStore.js
+          enabled         INTEGER NOT NULL,
+          message         TEXT    NOT NULL,            -- may contain {user}, {months}, ...
+          min_amount      INTEGER NOT NULL DEFAULT 0,  -- cheer: least bits, raid: least viewers
+          discord_webhook TEXT    NOT NULL DEFAULT '', -- online only: encrypted Discord webhook address
+          updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (channel_id, type)
+        );
+      `);
+    },
+  },
 ];

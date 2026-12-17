@@ -17,6 +17,11 @@
 //   GET    /api/regulars          regulars: the regulars of the channel
 //   POST   /api/regulars          regulars: add { "login": "someviewer" }
 //   DELETE /api/regulars/:login   regulars: remove a regular
+//   GET    /api/events            settings: what the bot says on follows, subs, raids, bits and
+//                                 going live, and the channel's recent events
+//   PUT    /api/events/:type      settings: change any of { "enabled", "message", "minAmount",
+//                                 "discordWebhook" } (see src/bot/eventStore.js)
+//   POST   /api/events/:type/test settings: answer a made-up event, as a real one would be
 //   GET    /api/moderators        owner: your dashboard moderators
 //   POST   /api/moderators        owner: add { "login": "somemod", "permissions": ["commands"] }
 //   PUT    /api/moderators/:login owner: change { "permissions": [...] }
@@ -42,6 +47,8 @@ const moderators = require('./moderatorStore');
 const commands = require('./bot/commandStore');
 const { getChannel } = require('./bot/channelStore');
 const regulars = require('./bot/regularStore');
+const eventStore = require('./bot/eventStore');
+const { recentEvents } = require('./bot/channelEvents');
 
 const router = express.Router();
 
@@ -208,6 +215,31 @@ router.post('/regulars', forChannel('regulars'), (req, res) => {
 router.delete('/regulars/:login', forChannel('regulars'), (req, res) => {
   regulars.removeRegular(req.access.channel.id, req.params.login);
   res.json({ removed: true });
+});
+
+// ---------- Twitch events (follows, subs, raids, bits, going live) ----------
+
+router.get('/events', forChannel('settings'), (req, res) => {
+  const channelId = req.access.channel.id;
+  res.json({
+    events: eventStore.listSettings(channelId),
+    recent: recentEvents(channelId).map(({ type, user, time, test, months, tier, recipient, count, viewers, bits }) => ({
+      type, user, time, test: Boolean(test), months, tier, recipient, count, viewers, bits,
+    })),
+  });
+});
+
+router.put('/events/:type', forChannel('settings'), (req, res) => {
+  const { enabled, message, minAmount, discordWebhook } = req.body || {};
+  const event = eventStore.updateSetting(req.access.channel.id, req.params.type, {
+    enabled, message, minAmount, discordWebhook,
+  });
+  res.json({ event });
+});
+
+router.post('/events/:type/test', forChannel('settings'), async (req, res) => {
+  const result = await bot.testEvent(req.access.channel, req.params.type, req.session.user.displayName);
+  res.json(result);
 });
 
 // ---------- Dashboard moderators (only the streamer) ----------

@@ -5,7 +5,8 @@
 // How it talks to Twitch:
 // - Reading chat: EventSub over one WebSocket. Twitch sends a "welcome" message with
 //   a session id; we then subscribe that session to "channel.chat.message" events,
-//   once for every channel.
+//   once for every channel. Every channel also gets subscriptions for its events
+//   (follows, subs, raids, going live): see EVENT_SUBSCRIPTIONS and ./channelEvents.js.
 // - Sending chat: a normal Twitch API call (POST /chat/messages). See say() for how
 //   Shared Chat is handled.
 // Docs: https://dev.twitch.tv/docs/eventsub/handling-websocket-events/
@@ -15,6 +16,7 @@ const { loadToken, saveToken } = require('./tokenStore');
 const channelStore = require('./channelStore');
 const { handleChatMessage } = require('./chatCommands');
 const { createStreamInfo } = require('./streamInfo');
+const channelEvents = require('./channelEvents');
 
 const EVENTSUB_URL = 'wss://eventsub.wss.twitch.tv/ws';
 const MAX_MESSAGES = 50; // Recent chat messages kept per channel, for the dashboard.
@@ -22,6 +24,18 @@ const RECONNECT_DELAY_MS = 5000;
 // After Twitch refused to let the bot chat as a "chat bot" in a channel, wait this long
 // before trying again (in the meantime it chats the normal way).
 const APP_TOKEN_RETRY_MS = 10 * 60 * 1000;
+
+// The events of a channel the bot listens to, besides chat (bits come with chat
+// messages). All with the bot account's own token: no permissions from the streamer.
+//   chat.notification  subs, resubs, gifted subs, raids (as Twitch shows them in chat)
+//   follow             needs the bot to be a moderator in the channel
+//   stream.online      for the "stream started" post on Discord
+const EVENT_SUBSCRIPTIONS = [
+  { type: 'channel.chat.notification', version: '1', condition: (id, botId) => ({ broadcaster_user_id: id, user_id: botId }) },
+  { type: 'channel.follow', version: '2', condition: (id, botId) => ({ broadcaster_user_id: id, moderator_user_id: botId }) },
+  { type: 'stream.online', version: '1', condition: (id) => ({ broadcaster_user_id: id }) },
+];
+const EVENT_SUBSCRIPTION_TYPES = EVENT_SUBSCRIPTIONS.map((s) => s.type);
 
 // The bot as a whole.
 //   stopped     turned off by an admin (or never started)
@@ -31,8 +45,9 @@ const APP_TOKEN_RETRY_MS = 10 * 60 * 1000;
 //   error       something went wrong; see lastError
 const state = { status: 'stopped', lastError: null };
 
-// Per channel id: { subscriptionId, error, messages, sharedChatWarning, appTokenRetryAt }.
-// subscriptionId set = reading its chat.
+// Per channel id: { subscriptionId, eventSubscriptionIds, error, eventWarning, messages,
+// sharedChatWarning, appTokenRetryAt }. subscriptionId set = reading its chat.
+// eventWarning: some events could not be subscribed to (the channel still works).
 const channelState = new Map();
 
 let token = null; // The bot account's tokens (from data/bot-token.json).
@@ -60,7 +75,13 @@ function setStatus(status, lastError = null) {
 function info(channelId) {
   if (!channelState.has(channelId)) {
     channelState.set(channelId, {
-      subscriptionId: null, error: null, messages: [], sharedChatWarning: null, appTokenRetryAt: 0,
+      subscriptionId: null,
+      eventSubscriptionIds: [],
+      error: null,
+      eventWarning: null,
+      messages: [],
+      sharedChatWarning: null,
+      appTokenRetryAt: 0,
     });
   }
   return channelState.get(channelId);
@@ -169,12 +190,15 @@ async function joinChannel(channel) {
 async function leaveChannel(channelId) {
   const channel = channelStore.loadChannels().find((c) => c.id === channelId);
   channelStore.removeChannel(channelId);
-  const subscriptionId = channelState.get(channelId)?.subscriptionId;
+  const entry = channelState.get(channelId);
+  const subscriptionIds = entry ? [entry.subscriptionId, ...entry.eventSubscriptionIds].filter(Boolean) : [];
   channelState.delete(channelId);
   if (channel) console.log(`Bot: removed from #${channel.login}`);
 
-  if (subscriptionId && ws) {
-    await api('DELETE', `/eventsub/subscriptions?id=${subscriptionId}`).catch(() => {});
+  if (ws) {
+    for (const id of subscriptionIds) {
+      await api('DELETE', `/eventsub/subscriptions?id=${id}`).catch(() => {});
+    }
   }
   // No channels left: close the connection and wait (onclose sets "idle").
   if (channelStore.loadChannels().length === 0 && ws) ws.close();
@@ -194,11 +218,43 @@ async function subscribeToChat(channel, sessionId = ws.sessionId) {
     const { data } = await response.json();
     entry.subscriptionId = data[0].id;
     entry.error = null;
+    await subscribeToEvents(channel, sessionId);
   } else {
     entry.subscriptionId = null;
     entry.error = `Twitch refused (${response.status}): ${await response.text()}`;
     console.error(`Bot: could not join #${channel.login}: ${entry.error}`);
   }
+}
+
+// Asks Twitch for the events of one channel (EVENT_SUBSCRIPTIONS). A refusal only
+// gives a warning on the dashboard: chat and commands still work without them.
+async function subscribeToEvents(channel, sessionId) {
+  const entry = info(channel.id);
+  entry.eventSubscriptionIds = [];
+  const refused = [];
+  for (const sub of EVENT_SUBSCRIPTIONS) {
+    const response = await api('POST', '/eventsub/subscriptions', {
+      type: sub.type,
+      version: sub.version,
+      condition: sub.condition(channel.id, token.botId),
+      transport: { method: 'websocket', session_id: sessionId },
+    });
+    if (response.ok) {
+      const { data } = await response.json();
+      entry.eventSubscriptionIds.push(data[0].id);
+    } else {
+      refused.push(sub.type);
+      console.warn(`Bot: no ${sub.type} for #${channel.login} (${response.status}): ${await response.text()}`);
+    }
+  }
+  entry.eventWarning = refused.length ? eventWarningFor(refused) : null;
+}
+
+function eventWarningFor(types) {
+  const names = { 'channel.chat.notification': 'subs and raids', 'channel.follow': 'follows', 'stream.online': 'going live' };
+  const what = types.map((t) => names[t] || t).join(', ');
+  const hint = types.includes('channel.follow') ? ' For follows, make the bot a moderator in your channel.' : '';
+  return `Twitch did not send the bot these events: ${what}.${hint}`;
 }
 
 // ---------- The EventSub WebSocket ----------
@@ -219,7 +275,10 @@ function connect(url, isReconnect = false) {
     ws = null;
     clearTimeout(keepaliveTimer);
     // The connection is gone, and with it every chat subscription.
-    for (const entry of channelState.values()) entry.subscriptionId = null;
+    for (const entry of channelState.values()) {
+      entry.subscriptionId = null;
+      entry.eventSubscriptionIds = [];
+    }
 
     if (stopping) {
       if (state.status !== 'error') setStatus('stopped');
@@ -260,14 +319,21 @@ async function handleMessage(socket, message) {
     setStatus('connected');
   } else if (type === 'notification' && message.metadata.subscription_type === 'channel.chat.message') {
     await onChatMessage(message.payload.event);
+  } else if (type === 'notification' && EVENT_SUBSCRIPTION_TYPES.includes(message.metadata.subscription_type)) {
+    await onChannelEvent(message.metadata.subscription_type, message.payload.event);
   } else if (type === 'session_reconnect') {
     connect(message.payload.session.reconnect_url, true);
   } else if (type === 'revocation') {
     // Twitch stopped one subscription, e.g. the bot was banned or a channel was deleted.
-    const { condition, status } = message.payload.subscription;
+    const { id, type: subscriptionType, condition, status } = message.payload.subscription;
     const entry = info(condition.broadcaster_user_id);
-    entry.subscriptionId = null;
-    entry.error = `Twitch stopped sending this chat: ${status}`;
+    if (subscriptionType === 'channel.chat.message') {
+      entry.subscriptionId = null;
+      entry.error = `Twitch stopped sending this chat: ${status}`;
+    } else {
+      entry.eventSubscriptionIds = entry.eventSubscriptionIds.filter((s) => s !== id);
+      entry.eventWarning = `Twitch stopped sending these events: ${subscriptionType} (${status}).`;
+    }
   }
   // 'session_keepalive' needs nothing: resetKeepalive above already handled it.
 }
@@ -293,6 +359,9 @@ async function onChatMessage(event) {
   // Ignore the bot's own messages, so it never answers itself.
   if (event.chatter_user_id === token.botId) return;
 
+  // Bits come with a chat message.
+  if (event.cheer) await onChannelEvent('channel.chat.message', event);
+
   // Replies only in our own chat: then a command typed in a partner's chat is not
   // answered either (that viewer would never see the answer).
   if (fromPartner && channelStore.getChannel(event.broadcaster_user_id)?.sharedChatOwnOnly !== false) return;
@@ -301,6 +370,18 @@ async function onChatMessage(event) {
   // A failed reply is only logged: it should not stop the bot.
   await handleChatMessage(event, (text) => say(event.broadcaster_user_id, text), streamInfo)
     .catch((err) => console.error(`Bot: reply in #${event.broadcaster_user_login} failed:`, err.message));
+}
+
+// Something happened in a channel (follow, sub, raid, ...): see ./channelEvents.js.
+function onChannelEvent(subscriptionType, event) {
+  return channelEvents.handleTwitchEvent(subscriptionType, event, eventHelpers);
+}
+
+const eventHelpers = { say: (channelId, text) => say(channelId, text), info: streamInfo };
+
+// The dashboard's "Send test" for an event type. channel: { id, login, displayName }.
+function testEvent(channel, type, user) {
+  return channelEvents.runTest(channel, type, user, eventHelpers);
 }
 
 // Sends a chat message with the app token (as a "chat bot"), only to the channel itself
@@ -366,6 +447,7 @@ function channelStatus(channel) {
     displayName: channel.displayName,
     joined: Boolean(entry?.subscriptionId),
     error: entry?.error || null,
+    eventWarning: entry?.subscriptionId ? entry.eventWarning || null : null,
     sharedChatOwnOnly: channel.sharedChatOwnOnly,
     sharedChatWarning: channel.sharedChatOwnOnly ? entry?.sharedChatWarning || null : null,
   };
@@ -402,5 +484,5 @@ const isConnected = () => state.status === 'connected';
 const hasBotAccount = () => Boolean(loadToken());
 
 module.exports = {
-  start, stop, joinChannel, leaveChannel, setSharedChatOwnOnly, say, getStatus, isConnected, hasBotAccount,
+  start, stop, joinChannel, leaveChannel, setSharedChatOwnOnly, say, testEvent, getStatus, isConnected, hasBotAccount,
 };

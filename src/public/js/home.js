@@ -32,6 +32,8 @@ async function refresh() {
     $('shared-chat-own-only').checked = mine.sharedChatOwnOnly;
     $('shared-chat-warning').textContent = mine.sharedChatWarning || '';
     $('shared-chat-warning').hidden = !mine.sharedChatWarning;
+    $('event-warning').textContent = mine.eventWarning || '';
+    $('event-warning').hidden = !mine.eventWarning || 'denied' in $('event-warning').dataset;
   }
 }
 

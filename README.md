@@ -50,6 +50,7 @@ Restart the server after changing `.env`.
 | `/<your name>/` | your dashboard: add or remove the bot in your channel |
 | `/<your name>/commands` | your channel's custom commands (read-only for everyone else) |
 | `/<your name>/chat` | recent chat in your channel, and saying something as the bot |
+| `/<your name>/events` | what the bot says on follows, subs, raids and bits, and the Discord post when you go live |
 | `/<your name>/moderators` | who may help manage your channel, and what each of them may do |
 | `/<your name>/profile` | your Twitch profile |
 | `/admin` | bot admins only: bot account, start/stop, all channels |
@@ -226,6 +227,40 @@ in, gets the editor. The link uses `PUBLIC_URL` from `.env` (default
 `http://localhost:3000`, which only works on your own computer: set it once the site is
 online).
 
+## Twitch events
+
+On **Events** (`/<your name>/events`) you choose what the bot says in chat when something
+happens in your channel, per event:
+
+| Event | On by default | Variables (besides `{channel}` and `{random}`) |
+| --- | --- | --- |
+| Follow | no (follow bots can flood a chat) | `{user}` |
+| New sub | yes | `{user}`, `{tier}` (Tier 1/2/3 or Prime) |
+| Resub | yes | `{user}`, `{months}`, `{streak}`, `{tier}`, `{message}` (what they wrote) |
+| Gifted sub | yes | `{user}`, `{recipient}`, `{tier}`, `{total}` (gifts by them so far) |
+| Gifted subs to the community | yes | `{user}`, `{count}`, `{tier}`, `{total}` |
+| Raid | yes | `{user}`, `{viewers}`; optionally only from a number of viewers |
+| Bits | yes | `{user}`, `{bits}`, `{message}`; optionally only from a number of bits |
+| Stream started (Discord) | no | `{title}`, `{game}`, `{link}` |
+
+- A community gift gets one message, not one per gifted sub. Anonymous gifts say
+  "An anonymous gifter".
+- During Shared Chat, events in the partner channels are ignored.
+- At most one follow message per 5 seconds, so a follow bot attack does not make the bot spam.
+- **Stream started** posts to a Discord channel through a webhook (in Discord: Server
+  Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL). The address is stored
+  encrypted and never shown again. `@everyone` in the text pings everyone. Twitch may say
+  "online" twice: the bot posts once per 10 minutes at most.
+- **Send test** runs a made-up event through the same steps as a real one.
+- Follows need the bot to be a **moderator** in your channel, and a bot account connected
+  with the "read followers" permission (see `!followage`). Without it, the dashboard shows a
+  warning; all other events still work.
+
+The events use the bot account's own token (`channel.chat.notification`, `channel.follow`,
+`stream.online`, and the `cheer` of chat messages): streamers do not have to give extra
+permissions. Every event goes through `src/bot/channelEvents.js`, which also emits it
+(`emitter.on('event', ...)`), so on-stream alerts can be built on top later (see IDEAS.md).
+
 ## Database
 
 Everything is saved in one SQLite database: `data/kjeldbot.db` (ignored by git). Tables:
@@ -285,6 +320,9 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | `GET /api/regulars` | Regulars | the regulars of the channel |
 | `POST /api/regulars` | Regulars | adds `{"login": "someviewer"}` |
 | `DELETE /api/regulars/<name>` | Regulars | removes a regular |
+| `GET /api/events` | Bot settings | the event settings of the channel, and its recent events |
+| `PUT /api/events/<type>` | Bot settings | changes any of `enabled`, `message`, `minAmount`, `discordWebhook` (`online` only; `""` removes it) |
+| `POST /api/events/<type>/test` | Bot settings | answers a made-up event: `{"said": ...}`, `{"posted": ...}` or `{"skipped": reason}` |
 | `GET /api/moderators` | streamer | your dashboard moderators, and the possible permissions |
 | `POST /api/moderators` | streamer | adds `{"login": "somemod", "permissions": ["commands"]}` |
 | `PUT /api/moderators/<name>` | streamer | changes `{"permissions": [...]}` |

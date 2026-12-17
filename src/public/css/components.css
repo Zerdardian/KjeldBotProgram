@@ -390,6 +390,7 @@ button:disabled {
 /* ---------- Forms ---------- */
 input[type="text"],
 input[type="number"],
+input[type="url"],
 input:not([type]),
 textarea {
   min-width: 0;
