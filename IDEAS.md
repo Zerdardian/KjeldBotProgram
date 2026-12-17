@@ -20,6 +20,12 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 - [x] **Shoutout**: `!so <name>` says "Check out X, last seen playing Y". (M)
 - [ ] **Giveaways**: viewers type `!join`, the dashboard picks a winner. (M)
 - [ ] **Points system**: viewers earn points by watching. (L)
+- [ ] **Polls and predictions from chat**: `!poll Pizza or pasta?` starts a Twitch poll; the dashboard shows the result. (M)
+- [ ] **Song requests**: `!sr <YouTube link>` adds a song to a queue on the dashboard. (L)
+- [ ] **First chatter of the stream**: a message (and a count per viewer) for the first to chat after going live. (S)
+- [ ] **Welcome message**: the bot greets a viewer the first time they ever chat in the channel. (S)
+- [ ] **Mini games**: `!8ball`, `!dice`, `!hug @user`: random replies. (S)
+- [ ] **Channel points**: the bot reacts to channel point rewards. Per reward, choose what happens: a chat message (with variables such as `{user}` and `{input}`), a counter goes up, a quote is added, a song request, a timeout of the viewer (for "Timeout yourself"), or an alert on stream. Optionally create and edit rewards from the dashboard, and refund or complete redemptions. Needs the `channel:read:redemptions` / `channel:manage:redemptions` permission and the EventSub event `channel.channel_points_custom_reward_redemption.add`. (M)
 
 ## Moderation
 
@@ -27,6 +33,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 - [x] **Filters**: banned words list, too many capitals, spam. (M)
 - [x] **Punishment ladders**: per rule what the 1st, 2nd, 3rd time gets (warning, timeout, ban); lists of links and words, each with their own punishments; offences remembered (default a week). (L)
 - [ ] **Log of bot actions**: what the bot deleted or timed out, and why. Partly done: "What the bot did" shows the last 50, but only since the bot started. Still to do: keep it in the database, and search it. (M)
+- [ ] **Panic button**: one dashboard button for hate raids: followers-only and emote-only mode on, all timers stopped. (S)
+- [ ] **Moderation log on Discord**: each timeout or ban the bot gives is posted in a private Discord channel. (S)
 
 ## Twitch events
 
@@ -39,6 +47,13 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
   (`src/bot/channelEvents.js`), so the page only has to listen. Needs a secret link per
   channel (the page is opened by OBS, not logged in), uploads for pictures and sounds, and
   live updates to the page (server-sent events). (L)
+
+## Streamer tools
+
+- [ ] **Stream schedule**: set stream days on the dashboard; `!schedule` tells chat when you are next live. (S–M)
+- [ ] **Clip command**: `!clip` makes a Twitch clip and posts the link in chat. (S)
+- [ ] **Ad break warning**: the bot warns chat a minute before an ad starts. (S)
+- [ ] **Stream recap**: after the stream, a summary (new followers, subs, raids, most-used commands) on the dashboard or in Discord. (M)
 
 ## Dashboard
 
