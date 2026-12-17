@@ -14,18 +14,19 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Chat features
 
-- [ ] **Timers**: post a message every X minutes, but only when chat is active (socials, Discord link). (M)
-- [ ] **Counters**: `!deaths+` adds one, `!deaths` shows the count. (S–M)
-- [ ] **Quotes**: `!quote add …`, `!quote 12`, `!quote` for a random one. (M)
+- [x] **Timers**: post a message every X minutes, but only when chat is active (socials, Discord link). (M)
+- [x] **Counters**: `!deaths+` adds one, `!deaths` shows the count. (S–M)
+- [x] **Quotes**: `!quote add …`, `!quote 12`, `!quote` for a random one. (M)
 - [ ] **Shoutout**: `!so <name>` says "Check out X, last seen playing Y". (M)
 - [ ] **Giveaways**: viewers type `!join`, the dashboard picks a winner. (M)
 - [ ] **Points system**: viewers earn points by watching. (L)
 
 ## Moderation
 
-- [ ] **Link protection**, with `!permit <name>` to allow one link. (M)
-- [ ] **Filters**: banned words list, too many capitals, spam. (M)
-- [ ] **Log of bot actions**: what the bot deleted or timed out, and why. (M)
+- [x] **Link protection**, with `!permit <name>` to allow one link. (M)
+- [x] **Filters**: banned words list, too many capitals, spam. (M)
+- [x] **Punishment ladders**: per rule what the 1st, 2nd, 3rd time gets (warning, timeout, ban); lists of links and words, each with their own punishments; offences remembered (default a week). (L)
+- [ ] **Log of bot actions**: what the bot deleted or timed out, and why. Partly done: "What the bot did" shows the last 50, but only since the bot started. Still to do: keep it in the database, and search it. (M)
 
 ## Twitch events
 
@@ -42,6 +43,8 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 ## Dashboard
 
 - [x] **Moderator access**: a streamer's mods can manage commands on the dashboard too. (M)
+- [x] **Account in the header and footer** with profile pictures, and a hamburger menu. (M)
+- [x] **Admins allow accounts on /admin**, instead of only in `.env`. (S)
 - [ ] **Statistics**: most-used commands, chat activity per stream. (M)
 - [ ] **Import and export** a channel's commands as a file. (S)
 
@@ -53,7 +56,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 ## Suggested order
 
-1. README intro update and GitHub Actions
-2. Timers and counters
-3. Link protection
-4. Putting the bot online
+1. README intro update and GitHub Actions (quick, and the README is the first thing people see)
+2. Command aliases and shoutout
+3. Putting the bot online
+4. Alerts on stream
