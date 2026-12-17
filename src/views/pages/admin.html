@@ -37,3 +37,25 @@
   </form>
   <ul id="allowed-list" class="list"></ul>
 </section>
+
+<section class="card">
+  <h2>Backups</h2>
+  <p id="backup-summary" class="muted">Loading...</p>
+  <p id="backup-error" class="notice notice--error notice--inline" role="status" hidden></p>
+  <div class="actions">
+    <button type="button" id="backup-now" class="button--secondary">Back up now</button>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Backup</th><th>Made</th><th>Size</th></tr></thead>
+      <tbody id="backup-list"></tbody>
+    </table>
+  </div>
+  <p class="muted">
+    A backup holds the whole database, also the bot account's tokens (encrypted) and logins: keep the
+    folder private. To restore one: stop the dashboard, copy the backup over <code>data/kjeldbot.db</code>,
+    delete <code>data/kjeldbot.db-wal</code> and <code>data/kjeldbot.db-shm</code> if they are there, and
+    start it again. Settings in <code>.env</code>: <code>BACKUP_EVERY_HOURS</code>, <code>BACKUP_KEEP</code>,
+    <code>BACKUP_DIR</code>.
+  </p>
+</section>

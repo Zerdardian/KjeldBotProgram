@@ -493,9 +493,30 @@ The database is created and updated automatically when the server starts, by the
 numbered steps in `src/db/migrations.js`. To change the database, add a new step at the
 end of that list; never change a step that was already released.
 
-Back up the database by copying `data/kjeldbot.db` while the server is stopped. Keep a
-copy of `.env` too (somewhere safe): without `TOKEN_ENCRYPTION_KEY` the saved tokens
-cannot be read.
+### Backups
+
+While the server runs, it backs up the database by itself: every 24 hours (and shortly
+after starting, if the last backup is older than that) it writes a complete copy to
+`data/backups/kjeldbot-YYYY-MM-DD-HHMMSS.db` (UTC time) and keeps the newest 14. Admins
+see the backups on `/admin` and can make one at any time with **Back up now**. Settings in
+`.env`:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `BACKUP_EVERY_HOURS` | `24` | Hours between automatic backups; `0` turns them off. |
+| `BACKUP_KEEP` | `14` | How many backups to keep; older ones are deleted. |
+| `BACKUP_DIR` | `data/backups` | Folder for the backups (another disk is safer). |
+
+A backup holds everything, also the encrypted tokens and logins: keep the folder private.
+Keep a copy of `.env` too (somewhere safe): without `TOKEN_ENCRYPTION_KEY` the saved
+tokens in a backup cannot be read.
+
+To restore a backup:
+
+1. Stop the server.
+2. Copy the backup over `data/kjeldbot.db`.
+3. Delete `data/kjeldbot.db-wal` and `data/kjeldbot.db-shm` if they are there.
+4. Start the server again. An older backup is updated to the current version automatically.
 
 ## Running
 
@@ -564,6 +585,8 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | `GET /api/admin/allowed` | admin | everyone who may log in, with `source`: `admin` / `env` (from `.env`) or `site` |
 | `POST /api/admin/allowed` | admin | allows `{"login": "somestreamer"}` to log in and add the bot |
 | `DELETE /api/admin/allowed/<name>` | admin | takes an account added on `/admin` off the list (`.env` ones: change `.env`) |
+| `GET /api/admin/backups` | admin | the backup settings and the saved backups, newest first |
+| `POST /api/admin/backups` | admin | makes a backup now |
 
 **Which channel:** endpoints work on your own channel. Add `?channel=<name>` to use a
 channel you help manage as a moderator (for example `GET /api/commands?channel=kjeld`).

@@ -1,5 +1,5 @@
-// /admin: the bot account, starting/stopping the bot, every channel it is in, and
-// which accounts may log in.
+// /admin: the bot account, starting/stopping the bot, every channel it is in, which
+// accounts may log in, and the database backups.
 
 // One channel line: "Name (twitch.tv/name)" and its status label.
 function channelLine(channel) {
@@ -88,3 +88,63 @@ $('allowed-add').addEventListener('submit', async (event) => {
 
 every(3000, refresh);
 loadAllowed();
+
+// ---------- Backups ----------
+
+function formatSize(bytes) {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function showBackups(status) {
+  const summary = !status.available
+    ? 'The database is in memory only: there is nothing to back up.'
+    : status.everyHours === 0
+      ? `Automatic backups are off (BACKUP_EVERY_HOURS=0). Backups go to ${status.dir}.`
+      : `Automatic: every ${status.everyHours} hours, the newest ${status.keep} are kept, in ${status.dir}.`;
+  $('backup-summary').textContent = summary;
+  $('backup-now').disabled = !status.available || status.running;
+  $('backup-error').textContent = status.lastError ? `The last backup failed: ${status.lastError.message}` : '';
+  $('backup-error').hidden = !status.lastError;
+
+  const rows = status.backups.map((backup) => {
+    const tr = document.createElement('tr');
+    for (const text of [backup.name, new Date(backup.createdAt).toLocaleString(), formatSize(backup.size)]) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      tr.append(td);
+    }
+    return tr;
+  });
+  if (rows.length === 0) {
+    const td = document.createElement('td');
+    td.colSpan = 3;
+    td.className = 'muted';
+    td.textContent = 'No backups yet.';
+    const tr = document.createElement('tr');
+    tr.append(td);
+    rows.push(tr);
+  }
+  $('backup-list').replaceChildren(...rows);
+}
+
+async function loadBackups() {
+  const response = await fetch('/api/admin/backups');
+  if (response.ok) showBackups(await response.json());
+}
+
+$('backup-now').addEventListener('click', async () => {
+  $('backup-now').disabled = true;
+  const response = await fetch('/api/admin/backups', { method: 'POST' });
+  const result = await response.json().catch(() => ({}));
+  if (response.ok) {
+    showNotice(`Backup saved: ${result.backup.name}`);
+    showBackups(result);
+  } else {
+    showNotice(result.error || 'The backup failed.', 'error');
+    loadBackups();
+  }
+});
+
+loadBackups();
+

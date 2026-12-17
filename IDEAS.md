@@ -52,7 +52,7 @@ Size is a rough guess: **S** is about an hour, **M** an evening, **L** several s
 
 - [ ] **GitHub Actions**: run `npm test` automatically on every push. (S)
 - [ ] **Put it online** (a VPS or hosting service), so the bot also runs when your PC is off. (M–L)
-- [ ] **Automatic database backups**. (S)
+- [x] **Automatic database backups**. (S)
 
 ## Suggested order
 

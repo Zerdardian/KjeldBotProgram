@@ -47,6 +47,8 @@
 //   DELETE /api/moderators/:login owner: remove a moderator
 //   POST   /api/bot/start    admins: turn the bot on
 //   POST   /api/bot/stop     admins: turn the bot off (in every channel)
+//   GET    /api/admin/backups   admins: the database backups, and the backup settings
+//   POST   /api/admin/backups   admins: make a backup now
 //   GET    /api/admin/allowed        admins: every account that may log in, and where it comes from
 //   POST   /api/admin/allowed        admins: allow { "login": "somestreamer" } to log in
 //   DELETE /api/admin/allowed/:login admins: take an account added on /admin off the list
@@ -76,6 +78,7 @@ const streamerTokens = require('./streamerTokens');
 const regulars = require('./bot/regularStore');
 const builtins = require('./bot/builtinCommands');
 const aliasStore = require('./bot/aliasStore');
+const backups = require('./backups');
 const { db } = require('./db');
 const eventStore = require('./bot/eventStore');
 const { recentEvents } = require('./bot/channelEvents');
@@ -483,6 +486,17 @@ router.delete('/admin/allowed/:login', requireAdmin, (req, res) => {
   const login = removeAllowed(req.params.login);
   console.log(`${req.session.user.login} took ${login} off the allowed list`);
   res.json({ removed: true });
+});
+
+// Database backups (see src/backups.js): the list and settings, and making one now.
+router.get('/admin/backups', requireAdmin, (req, res) => {
+  res.json(backups.backupStatus());
+});
+
+router.post('/admin/backups', requireAdmin, async (req, res) => {
+  const backup = await backups.backupNow();
+  console.log(`${req.session.user.login} made a backup: ${backup.name}`);
+  res.status(201).json({ backup, ...backups.backupStatus() });
 });
 
 // Unknown /api/... address: answer with JSON instead of the HTML 404 page.

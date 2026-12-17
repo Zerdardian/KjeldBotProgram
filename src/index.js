@@ -17,6 +17,7 @@ const { apiRouter } = require('./api');
 const { setupPages } = require('./pages');
 const { configureLayout } = require('./layout');
 const bot = require('./bot/bot');
+const { startBackups, stopBackups } = require('./backups');
 
 // The version number lives in package.json; read it from there so it is set in one place.
 const { version } = require('../package.json');
@@ -73,6 +74,7 @@ const server = app.listen(PORT, () => {
   if (bot.hasBotAccount()) {
     bot.start().catch((err) => console.error('Bot could not start:', err.message));
   }
+  startBackups(); // Automatic database backups: see src/backups.js.
 });
 
 // Clean shutdown (Ctrl+C, or a host stopping the app): leave Twitch chat properly,
@@ -91,7 +93,8 @@ function shutdown(signal) {
   }, 5000).unref();
 
   bot.stop();
-  server.close(() => {
+  server.close(async () => {
+    await stopBackups(); // A backup that is being made is finished first.
     db.close();
     console.log('Stopped.');
     process.exit(0);
