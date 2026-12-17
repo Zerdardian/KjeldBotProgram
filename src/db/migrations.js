@@ -143,4 +143,32 @@ module.exports = [
       `);
     },
   },
+  {
+    name: 'built-in commands on/off per channel',
+    up(db) {
+      db.exec(`
+        -- Built-in commands (!ping, !uptime, ...) are on unless a row here says otherwise.
+        -- Their texts are fixed: a streamer can only turn them on or off.
+        CREATE TABLE builtin_commands (
+          channel_id TEXT    NOT NULL,  -- Twitch id of the channel
+          name       TEXT    NOT NULL,  -- e.g. "uptime" (see src/bot/builtinCommands.js)
+          enabled    INTEGER NOT NULL,  -- 1 = on, 0 = off
+          PRIMARY KEY (channel_id, name)
+        );
+      `);
+    },
+  },
+  {
+    name: 'built-in command settings',
+    up(db) {
+      // Like custom commands, but the text stays fixed. NULL = the command's default
+      // (see src/bot/builtinCommands.js).
+      db.exec(`
+        ALTER TABLE builtin_commands ADD COLUMN cooldown_seconds INTEGER;
+        ALTER TABLE builtin_commands ADD COLUMN allowed TEXT;   -- JSON list, like commands.allowed
+        ALTER TABLE builtin_commands ADD COLUMN keywords TEXT;  -- JSON list, like commands.keywords
+        ALTER TABLE builtin_commands ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0;
+      `);
+    },
+  },
 ];

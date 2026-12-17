@@ -20,6 +20,7 @@ const { sendPage, sendError } = require('./layout');
 const { escapeHtml } = require('./renderView');
 const { findChannelByLogin } = require('./bot/channelStore');
 const { listCommands, getCommand, normalizeName } = require('./bot/commandStore');
+const { listBuiltins, getBuiltin } = require('./bot/builtinCommands');
 
 // Twitch usernames: 4 to 25 letters, digits or underscores.
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{4,25}$/;
@@ -116,6 +117,11 @@ function setupPages(app) {
       ? commands.map((c) => `<tr><td class="command-name">!${escapeHtml(c.name)}</td><td>${escapeHtml(c.response)}</td>`
         + `<td>${escapeHtml(whoCanUse(c.allowed))}</td></tr>`).join('\n        ')
       : '<tr><td colspan="3" class="muted">This channel has no commands yet.</td></tr>';
+    const enabledBuiltins = listBuiltins(channel.id).filter((builtin) => builtin.enabled);
+    const builtinRows = enabledBuiltins.length
+      ? enabledBuiltins.map((b) => `<tr><td class="command-name">${escapeHtml(b.usage)}</td><td>${escapeHtml(b.does)}</td>`
+        + `<td>${escapeHtml(whoCanUse(b.allowed))}</td></tr>`).join('\n        ')
+      : '<tr><td colspan="3" class="muted">All built-in commands are off in this channel.</td></tr>';
     // Not logged in: maybe it is the owner. Logged in as someone else: no edit link.
     const loginHint = user
       ? ''
@@ -124,7 +130,7 @@ function setupPages(app) {
     sendPage(req, res, {
       title: `${channel.displayName}'s commands`,
       view: 'commands-public',
-      values: { displayName: channel.displayName, login: channel.login, rows, loginHint },
+      values: { displayName: channel.displayName, login: channel.login, rows, builtinRows, loginHint },
     });
   });
 
@@ -142,11 +148,15 @@ function setupPages(app) {
       return next(); // Not a possible command name: 404.
     }
     ownPage(`commands/${name}`, (req2, res2, user) => {
-      if (!getCommand(user.id, name)) return sendError(req2, res2, 404, `Command !${name} does not exist.`);
+      // A built-in command (fixed text), or one of your custom commands.
+      const kind = getBuiltin(name) ? 'builtin' : 'custom';
+      if (kind === 'custom' && !getCommand(user.id, name)) {
+        return sendError(req2, res2, 404, `Command !${name} does not exist.`);
+      }
       sendPage(req2, res2, {
         title: `!${name}`,
         view: 'command',
-        values: { name, login: user.login },
+        values: { name, login: user.login, kind },
         scripts: ['command'],
       });
     })(req, res, next);

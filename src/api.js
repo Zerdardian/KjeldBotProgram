@@ -13,6 +13,10 @@
 //   PUT    /api/commands/:name    logged in: change any of { "response", "enabled", "cooldown",
 //                                 "allowed", "keywords" } (see src/bot/commandStore.js)
 //   DELETE /api/commands/:name    logged in: remove a command
+//   GET    /api/builtins          logged in: the built-in commands, with your settings
+//   GET    /api/builtins/:name    logged in: one built-in, with your settings
+//   PUT    /api/builtins/:name    logged in: change any of { "enabled", "cooldown", "allowed",
+//                                 "keywords" } it has (the text is fixed)
 //   GET    /api/regulars          logged in: the regulars of your channel
 //   POST   /api/regulars          logged in: add { "login": "someviewer" }
 //   DELETE /api/regulars/:login   logged in: remove a regular
@@ -32,6 +36,7 @@ const { isAdmin } = require('./access');
 const commands = require('./bot/commandStore');
 const { getChannel } = require('./bot/channelStore');
 const regulars = require('./bot/regularStore');
+const builtins = require('./bot/builtinCommands');
 
 const router = express.Router();
 
@@ -142,6 +147,29 @@ router.put('/commands/:name', requireLogin, (req, res) => {
 router.delete('/commands/:name', requireLogin, (req, res) => {
   commands.removeCommand(req.session.user.id, req.params.name);
   res.json({ removed: true });
+});
+
+// ---------- Built-in commands (always of your own channel) ----------
+// Settings like custom commands, but the text is fixed and they cannot be added or
+// removed (see src/bot/builtinCommands.js).
+
+router.get('/builtins', requireLogin, (req, res) => {
+  res.json({ builtins: builtins.listBuiltins(req.session.user.id) });
+});
+
+router.get('/builtins/:name', requireLogin, (req, res) => {
+  res.json({ builtin: builtins.getBuiltinSettings(req.session.user.id, req.params.name) });
+});
+
+router.put('/builtins/:name', requireLogin, (req, res) => {
+  const { enabled, response, cooldown, allowed, keywords } = req.body || {};
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    return res.status(400).json({ error: '"enabled" must be true or false.' });
+  }
+  const builtin = builtins.updateBuiltin(req.session.user.id, req.params.name, {
+    enabled, response, cooldown, allowed, keywords,
+  });
+  res.json({ builtin });
 });
 
 // ---------- Regulars (always of your own channel) ----------

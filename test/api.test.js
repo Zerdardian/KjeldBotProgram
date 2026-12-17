@@ -114,3 +114,37 @@ test('regulars: add, list and remove, per channel', async () => {
   assert.equal((await app.request('/api/regulars/some_viewer', { as: 'other', method: 'DELETE' })).status, 404);
   assert.equal((await app.request('/api/regulars/some_viewer', { as: 'normal', method: 'DELETE' })).status, 200);
 });
+
+test('built-in commands: listed with on/off, and only on/off can change', async () => {
+  let res = await json(await app.request('/api/builtins', { as: 'normal' }));
+  const names = res.body.builtins.map((b) => b.name);
+  assert.ok(['ping', 'commands', 'uptime', 'game', 'title', 'so'].every((n) => names.includes(n)));
+  assert.ok(res.body.builtins.every((b) => b.enabled && b.says && b.does));
+
+  res = await json(await app.request('/api/builtins/uptime', { as: 'normal', method: 'PUT', body: { enabled: false } }));
+  assert.deepEqual([res.status, res.body.builtin.enabled], [200, false]);
+  res = await json(await app.request('/api/builtins', { as: 'normal' }));
+  assert.equal(res.body.builtins.find((b) => b.name === 'uptime').enabled, false);
+  res = await json(await app.request('/api/builtins', { as: 'other' }));
+  assert.equal(res.body.builtins.find((b) => b.name === 'uptime').enabled, true, 'per channel');
+
+  assert.equal((await app.request('/api/builtins/uptime', { as: 'normal', method: 'PUT', body: { says: 'hacked' } })).status, 400);
+  assert.equal((await app.request('/api/builtins/nope', { as: 'normal', method: 'PUT', body: { enabled: false } })).status, 404);
+});
+
+test('built-in commands: one with its settings; the text cannot change', async () => {
+  let res = await json(await app.request('/api/builtins/title', { as: 'normal' }));
+  assert.deepEqual([res.status, res.body.builtin.cooldown, res.body.builtin.editable], [200, 5, ['cooldown', 'allowed', 'keywords']]);
+
+  res = await json(await app.request('/api/builtins/title', {
+    as: 'normal', method: 'PUT', body: { cooldown: 60, allowed: ['moderator'], keywords: ['title'] },
+  }));
+  assert.deepEqual([res.status, res.body.builtin.cooldown, res.body.builtin.allowed], [200, 60, ['moderator']]);
+
+  res = await json(await app.request('/api/builtins/title', { as: 'normal', method: 'PUT', body: { response: 'mine' } }));
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /fixed/);
+  assert.equal((await app.request('/api/builtins/command', { as: 'normal', method: 'PUT', body: { allowed: ['everyone'] } })).status, 400);
+  assert.equal((await app.request('/api/builtins/nope', { as: 'normal' })).status, 404);
+  assert.equal((await app.request('/api/builtins/title', { as: 'normal', method: 'DELETE' })).status, 404, 'built-ins cannot be removed');
+});

@@ -26,21 +26,42 @@
   </p>
 </section>
 
-<section class="card">
-  <h2>Your commands</h2>
-  <p class="muted">
-    Viewers who type <code>!commands</code> get a link to this page. They see a read-only list
-    with only the commands that are on.
-  </p>
-  <div class="table-wrap">
-    <table class="table">
-      <thead>
-        <tr><th>Command</th><th>Text</th><th>Who</th><th>Used</th><th>On</th><th><span class="visually-hidden">Actions</span></th></tr>
-      </thead>
-      <tbody id="command-list"></tbody>
-    </table>
-  </div>
-</section>
+<!-- Your commands and the built-in commands side by side (under each other on small
+     screens). On/off, who can use it and how often it was used: on each command's
+     own page (Edit). -->
+<div class="columns">
+  <section class="card">
+    <h2>Your commands</h2>
+    <p class="muted">
+      Viewers who type <code>!commands</code> get a link to this page. They see a read-only list
+      with only the commands that are on.
+    </p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Command</th><th>Text</th><th><span class="visually-hidden">Actions</span></th></tr>
+        </thead>
+        <tbody id="command-list"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="builtins" class="card">
+    <h2>Built-in commands</h2>
+    <p class="muted">
+      These come with the bot: their texts are fixed, and they cannot be removed. Click
+      <strong>Edit</strong> to turn one off or change its settings.
+    </p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Command</th><th>What it does</th><th><span class="visually-hidden">Actions</span></th></tr>
+        </thead>
+        <tbody id="builtin-list"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
 
 <section id="regulars" class="card">
   <h2>Regulars</h2>

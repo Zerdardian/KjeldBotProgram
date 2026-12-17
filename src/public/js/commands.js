@@ -1,4 +1,5 @@
-// /<username>/commands: the custom commands of your channel, and your regulars.
+// /<username>/commands: the custom commands of your channel, the built-in commands
+// (fixed texts; settings on their own page), and your regulars.
 
 // Builds one table cell. text goes in with textContent, so it stays plain text.
 function cell(text, className) {
@@ -29,33 +30,24 @@ const commandUrl = (name) => `/api/commands/${encodeURIComponent(name)}`;
 // The edit page of a command: this page's address + /<name> (without "!").
 const editPage = (name) => `${window.location.pathname.replace(/\/+$/, '')}/${encodeURIComponent(name)}`;
 
-const GROUP_LABELS = { subscriber: 'Subscribers', regular: 'Regulars', vip: 'VIPs', moderator: 'Moderators' };
-
-// ['everyone'] -> "Everyone", [] -> "Only you", ['vip', 'moderator'] -> "VIPs, Moderators".
-function whoLabel(allowed) {
-  if (allowed.includes('everyone')) return 'Everyone';
-  if (allowed.length === 0) return 'Only you';
-  return allowed.map((group) => GROUP_LABELS[group] || group).join(', ');
+// The command's name, linking to its own page, with "off" behind it when it is off.
+// (On/off, who can use it and how often it was used: on that page.)
+function nameCell(name, enabled) {
+  const td = cell(undefined, 'command-name');
+  td.append(link(`!${name}`, editPage(name)));
+  if (!enabled) {
+    const off = document.createElement('span');
+    off.className = 'badge';
+    off.textContent = 'off';
+    td.append(' ', off);
+  }
+  return td;
 }
 
 // ---------- Commands ----------
 
 function renderCommands(commands) {
   const rows = commands.map((command) => {
-    const toggle = document.createElement('input');
-    toggle.type = 'checkbox';
-    toggle.checked = command.enabled;
-    toggle.setAttribute('aria-label', `!${command.name} is on`); // For screen readers.
-    toggle.addEventListener('change', () => commandAction(
-      'PUT', commandUrl(command.name), { enabled: toggle.checked },
-      `!${command.name} is ${toggle.checked ? 'on' : 'off'}.`,
-    ));
-    const onCell = cell();
-    onCell.append(toggle);
-
-    const nameCell = cell(undefined, 'command-name');
-    nameCell.append(link(`!${command.name}`, editPage(command.name)));
-
     const actions = document.createElement('div');
     actions.className = 'actions';
     actions.append(
@@ -70,20 +62,13 @@ function renderCommands(commands) {
     actionsCell.append(actions);
 
     const tr = document.createElement('tr');
-    tr.append(
-      nameCell,
-      cell(command.response),
-      cell(whoLabel(command.allowed)),
-      cell(String(command.useCount)),
-      onCell,
-      actionsCell,
-    );
+    tr.append(nameCell(command.name, command.enabled), cell(command.response), actionsCell);
     return tr;
   });
 
   if (rows.length === 0) {
     const td = cell('No commands yet. Add one above, or with !command add in your chat.', 'muted');
-    td.colSpan = 6;
+    td.colSpan = 3;
     const tr = document.createElement('tr');
     tr.append(td);
     rows.push(tr);
@@ -118,6 +103,22 @@ $('command-add').addEventListener('submit', async (event) => {
   if (ok) form.reset();
 });
 
+// ---------- Built-in commands (fixed texts; settings on their own page) ----------
+
+async function loadBuiltins() {
+  const response = await fetch('/api/builtins');
+  if (!response.ok) return;
+  const { builtins } = await response.json();
+  const rows = builtins.map((builtin) => {
+    const editCell = cell();
+    editCell.append(link('Edit', editPage(builtin.name), 'button button--secondary button--small'));
+    const tr = document.createElement('tr');
+    tr.append(nameCell(builtin.name, builtin.enabled), cell(builtin.does), editCell);
+    return tr;
+  });
+  $('builtin-list').replaceChildren(...rows);
+}
+
 // ---------- Regulars ----------
 
 async function loadRegulars() {
@@ -151,6 +152,7 @@ every(10000, () => {
   const typing = $('command-add').contains(document.activeElement) || $('regular-add').contains(document.activeElement);
   if (!typing) {
     loadCommands();
+    loadBuiltins();
     loadRegulars();
   }
 });

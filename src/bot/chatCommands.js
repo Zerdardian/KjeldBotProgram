@@ -1,13 +1,13 @@
 // What the bot does with chat messages.
 //
-//   !ping                              built in: answers Pong!
-//   !commands                          built in: links to the channel's commands page
-//   !command add <name> <text>         broadcaster and moderators: manage custom commands
-//   !command edit <name> <text>
-//   !command enable <name>
-//   !command disable <name>
-//   !command remove <name>
-//   !regular add|remove <name>         broadcaster and moderators: manage the regulars
+// Built-in commands (list, texts and default settings: ./builtinCommands.js; per
+// channel they can be turned off, and get their own cooldown, who and keywords):
+//   !ping, !commands, !uptime, !game, !title      everyone (by default)
+//   !so <name>                                    moderators (by default): shoutout
+//   !command add|edit|enable|disable|remove ...   always broadcaster and moderators
+//   !regular add|remove <name>                    always broadcaster and moderators
+//
+// Custom commands:
 //   !<name>                            the bot says the command's text, if the chatter
 //                                      may use it (see allowed in ./commandStore.js)
 //   a message with a keyword           the same, for commands with keywords (no "!")
@@ -16,8 +16,9 @@
 
 const store = require('./commandStore');
 const regulars = require('./regularStore');
+const builtins = require('./builtinCommands');
+const twitch = require('../twitch');
 
-const BUILT_IN_COOLDOWN_MS = 5000; // !commands answers at most once per 5 seconds per channel.
 const lastUsed = new Map(); // "channelId:name" -> time it was last used
 
 const USAGE = 'Usage: !command add|edit <name> <text>, or !command enable|disable|remove <name>';
@@ -41,9 +42,6 @@ function onCooldown(channelId, name, ms) {
 // Twitch sends the chatter's badges with every message: broadcaster, moderator, vip,
 // subscriber (founder: one of the first subscribers, counts as subscriber too).
 const hasBadge = (event, ...names) => (event.badges || []).some((badge) => names.includes(badge.set_id));
-
-// Broadcaster and moderators may manage commands and regulars.
-const canManage = (event) => hasBadge(event, 'broadcaster', 'moderator');
 
 // May this chatter use this command? See allowed in ./commandStore.js.
 function canUse(event, command) {
@@ -78,34 +76,91 @@ async function handleChatMessage(event, say) {
   const channelId = event.broadcaster_user_id;
   if (!text.startsWith('!')) return handleKeywords(event, text, say);
 
-  const trigger = text.slice(1).split(/\s+/)[0].toLowerCase();
+  const [first, ...args] = text.slice(1).split(/\s+/);
+  const trigger = first.toLowerCase();
 
-  if (trigger === 'ping') return say('Pong!');
-  if (trigger === 'commands') {
-    if (onCooldown(channelId, 'commands', BUILT_IN_COOLDOWN_MS)) return;
-    return say(`@${event.chatter_user_name} Commands for this channel: `
-      + `${publicUrl()}/${event.broadcaster_user_login}/commands`);
-  }
-  // Viewers: ignored, so they cannot spam errors.
-  if (trigger === 'command') {
-    if (!canManage(event)) return;
-    return say(`@${event.chatter_user_name} ${manageCommand(event, text)}`);
-  }
-  if (trigger === 'regular') {
-    if (!canManage(event)) return;
-    return say(`@${event.chatter_user_name} ${manageRegular(event, text)}`);
+  // A built-in command that is on in this channel?
+  if (builtins.getBuiltin(trigger)) {
+    const builtin = builtins.getBuiltinSettings(channelId, trigger);
+    if (builtin.enabled) return runBuiltin(event, builtin, { text, args }, say);
   }
 
-  // A custom command?
+  // A custom command? (Also when a built-in with this name is turned off.)
   const command = store.getCommand(channelId, trigger);
   if (command && command.enabled) await runCommand(event, command, say);
 }
 
-// A message without "!": the first command (by name) with a keyword in it answers.
+// Answers with a built-in, if this chatter may use it and it is not on cooldown.
+// builtin: from builtins.getBuiltinSettings(), so with this channel's settings.
+async function runBuiltin(event, builtin, input, say) {
+  const channelId = event.broadcaster_user_id;
+  if (!canUse(event, builtin)) return; // Not allowed: ignored, so nobody can spam errors.
+  // "builtin:" so a custom command with the same name has its own cooldown.
+  if (onCooldown(channelId, `builtin:${builtin.name}`, builtin.cooldown * 1000)) return;
+  builtins.recordBuiltinUse(channelId, builtin.name);
+  const reply = await BUILT_IN_HANDLERS[builtin.name](event, input);
+  if (reply) await say(reply);
+}
+
+// "2h 15m", "3d 4h 5m", "less than a minute".
+function formatDuration(ms) {
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return 'less than a minute';
+  const parts = [[Math.floor(minutes / 1440), 'd'], [Math.floor(minutes / 60) % 24, 'h'], [minutes % 60, 'm']];
+  return parts.filter(([n]) => n > 0).map(([n, unit]) => `${n}${unit}`).join(' ');
+}
+
+// What each built-in answers. Returns the reply, or nothing to stay quiet.
+// The texts here are fixed on purpose: streamers can change the settings of a built-in
+// (on/off, cooldown, who, keywords), not what it says.
+const BUILT_IN_HANDLERS = {
+  ping: () => 'Pong!',
+
+  commands: (event) => `@${event.chatter_user_name} Commands for this channel: `
+    + `${publicUrl()}/${event.broadcaster_user_login}/commands`,
+
+  uptime: async (event) => {
+    const stream = await twitch.getStream(event.broadcaster_user_id);
+    if (!stream) return `${event.broadcaster_user_name} is offline.`;
+    return `${event.broadcaster_user_name} has been live for ${formatDuration(Date.now() - Date.parse(stream.startedAt))}.`;
+  },
+
+  game: async (event) => {
+    const info = await twitch.getChannelInfo(event.broadcaster_user_id);
+    if (!info?.gameName) return `${event.broadcaster_user_name} has no category set.`;
+    return `${event.broadcaster_user_name} is playing ${info.gameName}.`;
+  },
+
+  title: async (event) => {
+    const info = await twitch.getChannelInfo(event.broadcaster_user_id);
+    return info?.title ? `Title: ${info.title}` : `${event.broadcaster_user_name} has no title set.`;
+  },
+
+  so: async (event, { args }) => {
+    const login = (args[0] || '').replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9_]{3,25}$/.test(login)) return `@${event.chatter_user_name} Usage: !so <name>`;
+    const user = await twitch.getUserByLogin(login);
+    if (!user) return `@${event.chatter_user_name} I cannot find a Twitch account called ${login}.`;
+    const info = await twitch.getChannelInfo(user.id);
+    const playing = info?.gameName ? ` They were last playing ${info.gameName}.` : '';
+    return `Go check out ${user.displayName} at twitch.tv/${user.login}!${playing}`;
+  },
+
+  command: (event, { text }) => `@${event.chatter_user_name} ${manageCommand(event, text)}`,
+
+  regular: (event, { text }) => `@${event.chatter_user_name} ${manageRegular(event, text)}`,
+};
+
+// A message without "!": the first command with a keyword in it answers. Custom
+// commands first (by name), then built-ins.
 async function handleKeywords(event, text, say) {
-  const command = store.listCommands(event.broadcaster_user_id).find((c) => c.enabled
-    && c.keywords.some((keyword) => containsKeyword(text, keyword)));
-  if (command) await runCommand(event, command, say);
+  const channelId = event.broadcaster_user_id;
+  const matches = (c) => c.enabled && c.keywords.some((keyword) => containsKeyword(text, keyword));
+
+  const command = store.listCommands(channelId).find(matches);
+  if (command) return runCommand(event, command, say);
+  const builtin = builtins.listBuiltins(channelId).find(matches);
+  if (builtin) await runBuiltin(event, builtin, { text, args: [] }, say);
 }
 
 // Answers with a custom command, if this chatter may use it and it is not on cooldown.
@@ -155,6 +210,10 @@ function manageCommand(event, text) {
 
   try {
     const name = store.normalizeName(rawName);
+    // Built-ins come with the bot: they cannot be added, edited or removed here.
+    if (builtins.getBuiltin(name)) {
+      return `!${name} is a built-in command: change its settings on the commands page.`;
+    }
     switch (action.toLowerCase()) {
       case 'add':
         store.addCommand(channelId, name, response, event.chatter_user_login);
@@ -182,4 +241,4 @@ function manageCommand(event, text) {
   }
 }
 
-module.exports = { handleChatMessage, fillVariables, containsKeyword };
+module.exports = { handleChatMessage, fillVariables, containsKeyword, formatDuration };

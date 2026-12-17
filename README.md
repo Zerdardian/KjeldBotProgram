@@ -125,8 +125,33 @@ Every channel has its own commands. Manage them on the **Commands** page
 | `!regular add <name>` / `remove <name>` | adds or removes a regular (see below) |
 
 In the text, `{user}` (who used it), `{channel}` and `{count}` (how often it was used)
-are filled in. Names are letters, numbers and `_`; the `!` is not part of the name.
-Built-in, and not available as names: `!ping`, `!command`, `!commands`, `!regular`.
+are filled in. Names are letters, numbers and `_`; the `!` is not part of the name, and
+the names of built-in commands (below) cannot be used.
+
+### Built-in commands
+
+These come with the bot. Their texts are fixed, and they cannot be added, renamed or
+removed (not on the site, and not with `!command`). Like custom commands, each has its
+own page (`/<your name>/commands/uptime`, or **Edit** on the Commands page) where you
+can turn it on or off and change its settings:
+
+| Command | Does | Default who | Default cooldown | Can change |
+| --- | --- | --- | --- | --- |
+| `!ping` | answers `Pong!` | everyone | 0 | on/off, cooldown, who, keywords |
+| `!commands` | links to your commands page | everyone | 5 s | on/off, cooldown, who, keywords |
+| `!uptime` | how long you have been live, or that you are offline | everyone | 5 s | on/off, cooldown, who, keywords |
+| `!game` | the category you are streaming in | everyone | 5 s | on/off, cooldown, who, keywords |
+| `!title` | your stream title | everyone | 5 s | on/off, cooldown, who, keywords |
+| `!so <name>` | shoutout: "Go check out X at twitch.tv/x! They were last playing Y." | moderators | 5 s | on/off, cooldown, who |
+| `!command ...` | manage custom commands from chat (see above) | moderators | 0 | on/off only |
+| `!regular ...` | manage regulars from chat (see below) | moderators | 0 | on/off only |
+
+`!so` has no keywords because it needs a name after it. `!command` and `!regular` are
+always for you and your moderators only: otherwise viewers could change your commands.
+
+`!uptime`, `!game`, `!title` and `!so` ask Twitch with the app's own token: no extra
+permissions needed. If you turn a built-in off, an older custom command with the same
+name (made before that built-in existed) is used instead.
 
 **More settings per command:** click **Edit** on the Commands page, or go to
 `/<your name>/commands/<name>` (without `!`, e.g. `/yourname/commands/discord`):
@@ -152,7 +177,8 @@ online).
 ## Database
 
 Everything is saved in one SQLite database: `data/kjeldbot.db` (ignored by git). Tables:
-`channels` (where the bot is), `commands` (custom commands), `regulars`, `bot_account` (the bot's
+`channels` (where the bot is), `commands` (custom commands), `builtin_commands` (your
+settings for the built-ins), `regulars`, `bot_account` (the bot's
 Twitch tokens) and `sessions` (dashboard logins, so a restart does not log you out).
 
 The bot's tokens are encrypted (AES-256-GCM) with `TOKEN_ENCRYPTION_KEY` from `.env`, so
@@ -204,6 +230,9 @@ The dashboard has a JSON API under `/api` (code in `src/api.js`). Errors are JSO
 | `GET /api/commands/<name>` | yes | one command, with all its settings |
 | `PUT /api/commands/<name>` | yes | changes any of `response`, `enabled`, `cooldown` (seconds), `allowed` (e.g. `["everyone"]` or `["moderator","vip"]`), `keywords` (list) |
 | `DELETE /api/commands/<name>` | yes | removes a command |
+| `GET /api/builtins` | yes | the built-in commands, with your settings |
+| `GET /api/builtins/<name>` | yes | one built-in, with your settings and which ones it has (`editable`) |
+| `PUT /api/builtins/<name>` | yes | changes any of `enabled`, `cooldown`, `allowed`, `keywords` it has (the text cannot change) |
 | `GET /api/regulars` | yes | the regulars of your channel |
 | `POST /api/regulars` | yes | adds `{"login": "someviewer"}` |
 | `DELETE /api/regulars/<name>` | yes | removes a regular |

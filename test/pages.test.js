@@ -163,3 +163,23 @@ test('the public list shows who can use each command', async () => {
   assert.match(html, /<td>VIPs, Moderators<\/td>/);
   commandStore.updateCommand(users.normal.id, 'discord', { allowed: ['everyone'] });
 });
+
+test('the public list shows the built-in commands that are on', async () => {
+  const builtinStore = require('../src/bot/builtinCommands');
+  let html = await (await app.request('/normal_user/commands')).text();
+  assert.match(html, /!uptime/);
+  builtinStore.setBuiltinEnabled(users.normal.id, 'uptime', false);
+  html = await (await app.request('/normal_user/commands')).text();
+  assert.doesNotMatch(html, /!uptime/);
+  assert.match(html, /!game/);
+});
+
+test('built-in commands have an edit page too (marked as built-in)', async () => {
+  const res = await app.request('/normal_user/commands/uptime', { as: 'normal' });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.equal(h1(html), '!uptime');
+  assert.match(html, /data-kind="builtin"/);
+  assert.match(await (await app.request('/normal_user/commands/discord', { as: 'normal' })).text(), /data-kind="custom"/);
+  assert.equal((await app.request('/normal_user/commands/uptime', { as: 'other' })).status, 404);
+});

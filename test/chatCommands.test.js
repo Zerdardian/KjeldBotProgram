@@ -135,3 +135,94 @@ test('!regular add|remove: broadcaster and mods only', async () => {
   assert.match((await chat('mod', '!regular remove some_viewer'))[0], /not a regular/);
   assert.match((await chat('mod', '!regular'))[0], /Usage/);
 });
+
+// ---------- Built-in commands that ask Twitch (fake Twitch API) ----------
+const builtinStore = require('../src/bot/builtinCommands');
+const { formatDuration } = require('../src/bot/chatCommands');
+let live = true;
+global.fetch = async (url) => {
+  url = String(url);
+  if (url.startsWith('https://id.twitch.tv/oauth2/token')) return Response.json({ access_token: 'app', expires_in: 3600 });
+  if (url.includes('/streams?user_id=100')) {
+    return Response.json({ data: live ? [{ started_at: new Date(Date.now() - 135 * 60000).toISOString() }] : [] });
+  }
+  if (url.includes('/channels?broadcaster_id=100')) return Response.json({ data: [{ game_name: 'Just Chatting', title: 'Building a bot!' }] });
+  if (url.includes('/users?login=other_streamer')) return Response.json({ data: [{ id: '500', login: 'other_streamer', display_name: 'Other_Streamer' }] });
+  if (url.includes('/channels?broadcaster_id=500')) return Response.json({ data: [{ game_name: 'Minecraft', title: 'x' }] });
+  if (url.includes('/users?login=')) return Response.json({ data: [] });
+  return new Response('unexpected', { status: 500 });
+};
+
+test('formatDuration', () => {
+  assert.equal(formatDuration(30_000), 'less than a minute');
+  assert.equal(formatDuration(135 * 60000), '2h 15m');
+  assert.equal(formatDuration((26 * 60 + 5) * 60000), '1d 2h 5m');
+});
+
+test('!uptime, !game and !title ask Twitch', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 9_000_000_000 });
+  assert.deepEqual(await chat('viewer', '!uptime'), ['StreamerA has been live for 2h 15m.']);
+  assert.deepEqual(await chat('viewer', '!game'), ['StreamerA is playing Just Chatting.']);
+  assert.deepEqual(await chat('viewer', '!title'), ['Title: Building a bot!']);
+  assert.deepEqual(await chat('viewer', '!uptime'), [], 'cooldown');
+  t.mock.timers.tick(5001);
+  live = false;
+  assert.deepEqual(await chat('viewer', '!uptime'), ['StreamerA is offline.']);
+});
+
+test('!so: moderators only, with the other streamer\'s last category', async () => {
+  assert.deepEqual(await chat('viewer', '!so other_streamer'), []);
+  assert.deepEqual(await chat('mod', '!so @Other_Streamer'),
+    ['Go check out Other_Streamer at twitch.tv/other_streamer! They were last playing Minecraft.']);
+});
+
+test('!so with a missing or unknown name', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 10_000_000 });
+  assert.deepEqual(await chat('mod', '!so'), ['@Themod Usage: !so <name>']);
+  t.mock.timers.tick(5001);
+  assert.deepEqual(await chat('mod', '!so nobody_here'), ['@Themod I cannot find a Twitch account called nobody_here.']);
+});
+
+test('a built-in that is off stays quiet; an old custom command with its name takes over', async () => {
+  builtinStore.setBuiltinEnabled('100', 'ping', false);
+  assert.deepEqual(await chat('viewer', '!ping'), []);
+  assert.deepEqual(await chat('viewer', '!ping', '200'), ['Pong!'], 'other channels keep it');
+
+  // Made before !ping was built in: adding it now is refused, so put it in the database directly.
+  require('../src/db').db.prepare("INSERT INTO commands (channel_id, name, response, created_by, cooldown_seconds) VALUES ('100', 'ping', 'My own pong', 'x', 0)").run();
+  assert.deepEqual(await chat('viewer', '!ping'), ['My own pong']);
+  builtinStore.setBuiltinEnabled('100', 'ping', true);
+  assert.deepEqual(await chat('viewer', '!ping'), ['Pong!']);
+
+  builtinStore.setBuiltinEnabled('100', 'command', false);
+  assert.deepEqual(await chat('mod', '!command add x y'), [], 'managing from chat can be turned off too');
+  builtinStore.setBuiltinEnabled('100', 'command', true);
+});
+
+test('new custom commands cannot use built-in names', () => {
+  for (const name of ['uptime', 'game', 'title', 'so']) {
+    assert.throws(() => store.addCommand('100', name, 'x', 'x'), /built-in/);
+  }
+  assert.throws(() => builtinStore.setBuiltinEnabled('100', 'nope', false), /not a built-in/);
+});
+
+test('built-in settings: who, cooldown and keywords work like custom commands', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 20_000_000 });
+  live = true;
+  builtinStore.updateBuiltin('100', 'game', { allowed: ['vip'], cooldown: 0, keywords: ['what game'] });
+  assert.deepEqual(await chat('viewer', '!game'), []);
+  assert.deepEqual(await chat('vip', '!game'), ['StreamerA is playing Just Chatting.']);
+  assert.deepEqual(await chat('vip', '!game'), ['StreamerA is playing Just Chatting.'], 'cooldown 0');
+  assert.deepEqual(await chat('vip', 'what game is this?'), ['StreamerA is playing Just Chatting.'], 'keyword');
+  assert.deepEqual(await chat('viewer', 'what game is this?'), [], 'keyword follows who');
+  assert.equal(builtinStore.getBuiltinSettings('100', 'game').useCount, 4); // 1 in an earlier test + 3 here.
+
+  builtinStore.updateBuiltin('100', 'so', { allowed: ['everyone'] });
+  assert.match((await chat('viewer', '!so other_streamer'))[0], /Go check out Other_Streamer/);
+});
+
+test('built-ins cannot be added, edited or removed with !command', async () => {
+  for (const action of ['add uptime x', 'edit uptime x', 'remove uptime', 'disable so']) {
+    assert.match((await chat('mod', `!command ${action}`))[0], /built-in command: change its settings on the commands page/);
+  }
+});

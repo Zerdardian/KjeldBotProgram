@@ -1,15 +1,26 @@
+<!-- One command's settings. Used for custom commands and built-in commands
+     (data-kind="custom" or "builtin"); src/public/js/command.js shows the parts that
+     fit: a built-in has a fixed text, cannot be removed, and some have fewer settings. -->
 <p><a href="/{{login}}/commands">&larr; All commands</a></p>
 <h1>!{{name}}</h1>
 <p id="command-stats" class="muted">Loading...</p>
 
-<form id="command-edit" class="card stack" data-name="{{name}}">
-  <div class="field">
+<form id="command-edit" class="card stack" data-name="{{name}}" data-kind="{{kind}}">
+  <div id="setting-response" class="field" hidden>
     <label for="command-response">What the bot says</label>
-    <textarea id="command-response" name="response" rows="3" maxlength="500" required></textarea>
+    <textarea id="command-response" name="response" rows="3" maxlength="500"></textarea>
     <p class="muted">
       <code>{user}</code> is whoever used it, <code>{channel}</code> your channel,
       <code>{count}</code> how often it was used. <span id="response-length">0</span>/500 characters.
     </p>
+  </div>
+
+  <div id="setting-fixed" class="field" hidden>
+    <span class="field__label">What the bot says</span>
+    <p id="command-does"></p>
+    <p>Use: <code id="command-usage"></code></p>
+    <p class="fixed-text" id="command-says"></p>
+    <p class="muted">This is a built-in command: its text is fixed and it cannot be removed. You can change the settings below.</p>
   </div>
 
   <label class="checkbox">
@@ -17,13 +28,13 @@
     On: the bot answers this command
   </label>
 
-  <div class="field">
+  <div id="setting-cooldown" class="field">
     <label for="command-cooldown">Cooldown in seconds</label>
-    <input id="command-cooldown" name="cooldown" type="number" min="0" max="3600" step="1" required>
+    <input id="command-cooldown" name="cooldown" type="number" min="0" max="3600" step="1">
     <p class="muted">How long the bot waits before it answers this command again in your chat. 0 = no cooldown.</p>
   </div>
 
-  <fieldset class="fieldset">
+  <fieldset id="setting-allowed" class="fieldset">
     <legend>Who can use it</legend>
     <label class="checkbox">
       <input type="radio" name="who" value="everyone">
@@ -45,7 +56,7 @@
     </p>
   </fieldset>
 
-  <div class="field">
+  <div id="setting-keywords" class="field">
     <label for="command-keywords">Keywords (without !)</label>
     <textarea id="command-keywords" name="keywords" rows="3" placeholder="discord"></textarea>
     <p class="muted">
@@ -55,9 +66,11 @@
     </p>
   </div>
 
+  <p id="setting-fixed-note" class="muted" hidden></p>
+
   <div class="actions">
     <button type="submit">Save</button>
     <a class="button button--secondary" href="/{{login}}/commands">Back</a>
-    <button type="button" id="command-remove" class="button--danger">Remove this command</button>
+    <button type="button" id="command-remove" class="button--danger" hidden>Remove this command</button>
   </div>
 </form>
